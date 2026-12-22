@@ -1,10 +1,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pymongo import AsyncMongoClient
 
+from app.api.routes.auth import router as auth_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.health import router as health_router
 from app.core.config import Settings, get_settings
@@ -45,15 +48,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=app_lifespan,
     )
     application.state.settings = resolved_settings
+
+    @application.exception_handler(RequestValidationError)
+    async def sanitized_validation_error(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Pydantic's default error payload includes submitted values; that can
+        # echo passwords/confirmations back to the caller.
+        errors = [
+            {key: error[key] for key in ("loc", "msg", "type") if key in error}
+            for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": errors})
+
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[str(origin).rstrip("/") for origin in resolved_settings.cors_origins],
         allow_credentials=False,
-        allow_methods=["GET", "OPTIONS"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Accept", "Content-Type"],
     )
     application.include_router(health_router, prefix="/api")
     application.include_router(catalog_router, prefix="/api")
+    application.include_router(auth_router, prefix="/api")
     return application
 
 

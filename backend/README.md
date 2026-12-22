@@ -39,6 +39,12 @@ El catálogo demo conserva sus siete registros de ejemplo: cuatro disponibles, u
 
 Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/health` se mantiene 200 sin consultar Mongo.
 
+## Registro de clientes (Etapa 6A)
+
+`POST /api/auth/register` crea exclusivamente una cuenta `CUSTOMER`. Solicita `first_name`, `last_name`, `email`, `password` y `confirm_password`; rechaza propiedades extra, incluido cualquier `role`. Nombres se recortan; email se recorta y normaliza a minúsculas (sin modificar alias `+` ni puntos); password tiene longitud de 12 a 128 caracteres y confirmación exacta. Respuestas: 201 al crear, 409 por email existente, 422 por entrada inválida y 503 genérico si Mongo no está disponible. La colección `users` crea idempotentemente el índice único `user_email_unique` al registrar y Mongo maneja duplicados concurrentes.
+
+La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confirm_password` nunca se persiste; la respuesta pública es una allowlist que excluye hash y secretos. La cuenta comienza con `email_verified=false` e `is_active=true`: activa describe el estado administrativo inicial, no verifica el correo ni crea una sesión. La política 409 revela si un email ya está registrado y debe revisarse antes de exponer públicamente el servicio (riesgo de enumeración). No se implementan login, sesiones/cookies/tokens, envío/verificación de email, recuperación de contraseña, frontend de usuarios ni roles privilegiados.
+
 ## Integración con Next.js (Etapa 5C)
 
 El frontend usa `fetch` server-side desde Next.js hacia el origen de esta API (`http://127.0.0.1:8000` por defecto). Configura `PINCAKES_API_BASE_URL` en el proceso Next.js si el origen cambia; no se usa `NEXT_PUBLIC_`. Las peticiones mandan `cache: "no-store"`, así que cada render solicita datos nuevos y no depende de revalidación/caché de Next. Para desarrollo local: iniciar MongoDB, arrancar Uvicorn en el puerto 8000, cargar el seed si hace falta y después iniciar Next en el puerto 3000. El frontend conserva búsqueda/categoría/orden local sobre la lista leída y diferencia un 404 real de un 503 o fallo de conexión.
@@ -57,7 +63,7 @@ MongoDB se configura con `PINCAKES_MONGODB_URI`, `PINCAKES_MONGODB_DATABASE` y `
 python -m pytest
 ```
 
-Las pruebas cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, 404 y 503 sin requerir MongoDB real. Se usa `httpx2` con el `TestClient` de Starlette. Además, se validó manualmente MongoDB Community 9.0.9 en loopback con `AsyncMongoClient`: ping, seed inicial y repetido, conteos/referencias/índices, lecturas HTTP contra Uvicorn y persistencia al cerrar y crear de nuevo el cliente de aplicación. La suite pytest continúa siendo un conjunto de pruebas automatizadas con fakes; no inicia Mongo real.
+Las pruebas cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, registro/hash/duplicados, 404 y 503 sin requerir MongoDB real. Se usa `httpx2` con el `TestClient` de Starlette. La integración Mongo real debe validarse manualmente en una base local `_test` exclusiva, sin borrar bases/colecciones ni tocar el catálogo; la suite pytest con fakes no inicia Mongo real.
 
 ## Cargar catálogo sintético
 

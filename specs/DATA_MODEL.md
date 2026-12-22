@@ -11,6 +11,11 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 - `is_active`, `email_verified`: booleanos con política de uso pendiente.
 - `created_at`, `updated_at`.
 
+## User implementado en Etapa 6A
+- `first_name`, `last_name`, `email` normalizado trim + lowercase (identidad case-insensitive), `password_hash` Argon2id, `role: CUSTOMER`, `email_verified: false`, `is_active: true`, `created_at` UTC. Índice Mongo único `user_email_unique`.
+- Request de registro incluye confirmación efímera, nunca persistida; el registro público no puede seleccionar rol ni campos adicionales. La salida pública omite hash.
+- `is_active=true` es solo el estado inicial y no equivale a verificación ni a una sesión autenticada. Alta de roles privilegiados, `updated_at`, verificación y login quedan fuera de Etapa 6A.
+
 ## CustomerProfile
 - `user_id`: referencia única a `User` con rol CUSTOMER.
 - `phone`, `address`: opcionales, minimizados y editables por propietario.

@@ -19,6 +19,14 @@
 
 # Registro de decisiones
 
+## Etapa 6A — base de registro (implementada)
+- Registro HTTP crea solo `CUSTOMER`; rol privilegiado nunca viene del cliente y los campos extra se rechazan.
+- Email: trim y lowercase antes de almacenar; no alterar punto ni `+alias`. Índice Mongo unique `users.email` como autoridad concurrente; conflicto => 409. La respuesta 409 permite enumeración y se reevalúa antes de producción.
+- Contraseña: 12–128 caracteres, sin reglas artificiales de mayúsculas/símbolos; hash Argon2id por `pwdlib[argon2]`. No persistir confirmación ni devolver hash.
+- Estado inicial: `email_verified=false`, `is_active=true`; `is_active` es una decisión administrativa inicial, no verificación ni autorización de sesión.
+- Índice creado idempotentemente durante registro para no acoplar startup/health a Mongo.
+- Fuera de etapa: login, sesión/cookie/token, verificación/email, recuperación, perfiles, frontend y operaciones privilegiadas.
+
 ## Aprobadas en Etapa 1 / 1B
 
 | Decisión | Motivo / condición |

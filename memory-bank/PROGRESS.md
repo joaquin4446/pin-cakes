@@ -1,5 +1,11 @@
 # Progreso
 
+## Etapa 6A — registro seguro de clientes
+- Implementados `POST /api/auth/register`, esquemas estrictos, CUSTOMER fijo, normalización email trim/lowercase, Argon2id (`pwdlib[argon2]`), índice Mongo único, `email_verified=false` e `is_active=true` inicial.
+- Respuesta allowlist, confirmación no persistida y validación 422 sanitizada para evitar eco de valores sensibles; errores Mongo genéricos 503, colisión de índice 409.
+- Suite backend: 48/48 pruebas aprobadas y Ruff limpio. Verificación manual en Mongo local con base exclusiva `pincakes_users_6a_test`: Uvicorn devolvió 201, health 200; duplicado con variación de mayúsculas devolvió 409; se comprobó índice `user_email_unique` único y documento con hash Argon2id, sin confirmación. No se borró ninguna base/colección ni se tocó catálogo. No se implementaron pruebas persistentes de integración automática.
+- Login, sesiones, tokens, correo, frontend de usuarios, perfiles, pedidos e imágenes no pertenecen a 6A.
+
 ## Etapa actual: 5C — integración de catálogo Next.js → FastAPI → MongoDB (validación completada; publicación pendiente)
 - Next Server Components consultan categorías, listado y detalle mediante `fetch` privado a FastAPI; caché desactivada con `no-store` y sin fallback al fixture. Listado/detalle incluyen los siete productos demo y sus tres estados.
 - Adaptador mapea schemas snake_case API al modelo camelCase frontend; filtros/búsqueda/orden siguen aplicándose en Next sobre productos API.

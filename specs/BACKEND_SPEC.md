@@ -7,7 +7,15 @@ El contrato 5B limita las rutas a documentos `is_demo: true`. Categorías deben 
 
 Los registros del catálogo son inequívocamente sintéticos y replican el frontend demo; MXN, importes, fechas y popularidad son ficticios, no aprobación comercial. La fuente de verdad comercial permanece pendiente.
 
-## Arquitectura de autenticación propuesta (no implementada)
+## Etapa 6A implementada: registro seguro de clientes
+- `POST /api/auth/register` crea únicamente `CUSTOMER`; `role` y campos no declarados se rechazan. No hay creación pública de `EMPLOYEE`/`ADMIN`.
+- Requiere `first_name`, `last_name`, `email`, `password`, `confirm_password`; nombres recortados, email trim + minúsculas y contraseña de 12–128 caracteres con confirmación exacta. No se eliminan puntos ni sufijos `+` del email.
+- Persistencia en `users` con `password_hash` Argon2id (`pwdlib[argon2]`), email único con índice Mongo `user_email_unique`, `email_verified=false`, `is_active=true`, timestamp UTC. Confirmación nunca se almacena.
+- Respuestas: 201, 409 email duplicado, 422 entrada inválida y 503 Mongo genérico. La salida usa allowlist y no incluye hash. Errores de validación no hacen eco de valores sensibles.
+- La normalización a minúsculas define identidad de correo case-insensitive en esta etapa; debe mantenerse en todos los caminos futuros de alta/cambio de email. 409 permite enumerar emails y requiere decisión/revisión antes de producción.
+- `is_active=true` es el estado administrativo inicial solamente; no implica correo verificado ni autenticación. Esta fase no incorpora login, sesiones, cookies, tokens, email, recuperación, UI ni pedidos.
+
+## Arquitectura de autenticación propuesta (resto pendiente)
 - Preferir sesión del lado servidor representada por cookie `HttpOnly`; mantener credenciales/tokens fuera de `localStorage` y del JavaScript accesible a la página. Comparar opciones concretas en la fase backend.
 - Usar `Secure` en HTTPS; `SameSite=Lax` como punto de partida cuando sea compatible con topología de dominios; evaluar `Strict` o `None` según navegación/despliegue. `SameSite=None` exige `Secure`. Definir `Path`, expiración corta/razonable y rotación/revocación; nunca exponer cookie a logs.
 - Si cookie autentica solicitudes que cambian estado, definir defensa CSRF (token anti-CSRF y/o validación estricta de `Origin`/`Referer`, además de SameSite). CORS con orígenes explícitos y credenciales solo si la topología lo requiere.
