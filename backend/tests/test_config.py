@@ -41,6 +41,15 @@ def test_settings_reject_invalid_environment() -> None:
         Settings(environment="staging", _env_file=None)  # type: ignore[arg-type]
 
 
+def test_session_cookie_is_secure_in_production_and_cannot_be_disabled() -> None:
+    from pydantic import ValidationError
+
+    production = Settings(environment="production", _env_file=None)
+    assert production.resolved_session_cookie_secure is True
+    with pytest.raises(ValidationError):
+        Settings(environment="production", session_cookie_secure=False, _env_file=None)
+
+
 def test_project_runtime_dependencies_use_pymongo_not_motor() -> None:
     from importlib.metadata import PackageNotFoundError, metadata
     from pathlib import Path

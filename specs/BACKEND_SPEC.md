@@ -15,11 +15,20 @@ Los registros del catálogo son inequívocamente sintéticos y replican el front
 - La normalización a minúsculas define identidad de correo case-insensitive en esta etapa; debe mantenerse en todos los caminos futuros de alta/cambio de email. 409 permite enumerar emails y requiere decisión/revisión antes de producción.
 - `is_active=true` es el estado administrativo inicial solamente; no implica correo verificado ni autenticación. Esta fase no incorpora login, sesiones, cookies, tokens, email, recuperación, UI ni pedidos.
 
+## Etapa 6B implementada: autenticación y sesión inicial
+- `POST /auth/login` exige `Origin` exacto permitido; 401 genérico para credenciales inválidas, usuario inexistente e inactivo. Verifica Argon2id fuera del event loop. CUSTOMER activo puede entrar aun con `email_verified=false`; esto no concede permiso de pedidos.
+- Sesión stateful Mongo: secreto CSPRNG de 256 bits; cookie `HttpOnly`, `SameSite=Lax`, `Path=/api`; `Secure` obligatorio en producción. Mongo almacena hashes SHA-256 del secreto de sesión y CSRF, no los tokens en claro. Expiración server-side; TTL solo limpia.
+- `GET /auth/me` lee sesión y usuario actuales en cada llamada, devuelve allowlist y emite token CSRF nuevo. Inactivos/ausentes y sesiones expiradas/revocadas devuelven 401.
+- `POST /auth/logout` exige Origin y `X-CSRF-Token`, revoca Mongo antes de responder 204 y expira cookie. Error de DB produce 503.
+- Rate limits compartidos en Mongo, 5 fallos por hash(email + dirección cliente observada) y 50 por dirección en ventana de 15 min, respuesta 429/`Retry-After`; recuperación tras ventana y TTL de limpieza. No confiar en `X-Forwarded-For` sin proxy confiable configurado.
+- CORS conserva lista exacta, habilita credentials y `X-CSRF-Token`; no wildcard con credentials. Dependencias iniciales de usuario activo y roles disponibles, sin bootstrap privilegiado ni endpoints admin. Next.js aún no está integrado.
+- Para nuevos usuarios se guarda `updated_at` junto a `created_at`; registros históricos no se migran automáticamente.
+
 ## Arquitectura de autenticación propuesta (resto pendiente)
 - Preferir sesión del lado servidor representada por cookie `HttpOnly`; mantener credenciales/tokens fuera de `localStorage` y del JavaScript accesible a la página. Comparar opciones concretas en la fase backend.
 - Usar `Secure` en HTTPS; `SameSite=Lax` como punto de partida cuando sea compatible con topología de dominios; evaluar `Strict` o `None` según navegación/despliegue. `SameSite=None` exige `Secure`. Definir `Path`, expiración corta/razonable y rotación/revocación; nunca exponer cookie a logs.
 - Si cookie autentica solicitudes que cambian estado, definir defensa CSRF (token anti-CSRF y/o validación estricta de `Origin`/`Referer`, además de SameSite). CORS con orígenes explícitos y credenciales solo si la topología lo requiere.
-- Login/logout, expiración e invalidación de sesión se resuelven en backend; minimizar duración, limitar sesiones concurrentes según política y revocar al desactivar cuenta/cambiar credenciales.
+- Gestión de sesiones concurrentes, revocación global al cambiar credenciales, CSRF para futuras mutaciones, proxy TLS de producción y bootstrap administrativo quedan pendientes.
 - Hash de contraseñas con Argon2id recomendado, sal gestionada por algoritmo, parámetros actuales calibrados al desplegar; nunca almacenar contraseña plana ni cifrado reversible. Política de contraseña y rehash pendientes.
 - Verificación de correo y restablecimiento con tokens aleatorios de un solo uso, almacenados de forma segura (hash del token), expiración y respuestas que no permitan enumerar cuentas. Enviar URL solo por canal aprobado; no registrar token.
 - Mitigar login repetido con rate limiting por cuenta/IP, retardo progresivo y monitoreo sin bloquear permanentemente a terceros; respuestas genéricas para credenciales inválidas.

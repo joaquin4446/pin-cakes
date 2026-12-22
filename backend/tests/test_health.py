@@ -68,7 +68,7 @@ def test_cors_preflight_allows_configured_origin_and_get() -> None:
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert "POST" in response.headers["access-control-allow-methods"]
-    assert "access-control-allow-credentials" not in response.headers
+    assert response.headers["access-control-allow-credentials"] == "true"
 
 
 def test_cors_does_not_allow_unconfigured_origin() -> None:

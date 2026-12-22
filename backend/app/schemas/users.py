@@ -48,3 +48,30 @@ class CustomerCreated(BaseModel):
     email_verified: Literal[False] = False
     is_active: Literal[True] = True
     created_at: datetime
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+
+class AuthIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    first_name: str
+    last_name: str
+    email: EmailStr
+    role: Literal["CUSTOMER", "EMPLOYEE", "ADMIN"]
+    email_verified: bool
+    is_active: bool
+    csrf_token: str

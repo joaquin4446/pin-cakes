@@ -1,4 +1,4 @@
-# Pin Cakes API (Etapa 5B)
+# Pin Cakes API (Etapa 6B)
 
 API independiente de FastAPI, Python 3.13, Pydantic y PyMongo Async. Implementa liveness y lectura pública del catálogo sintético. En la etapa 5C, Next.js consulta estos endpoints desde Server Components; el navegador no conecta directamente a MongoDB ni a FastAPI.
 
@@ -43,7 +43,18 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 
 `POST /api/auth/register` crea exclusivamente una cuenta `CUSTOMER`. Solicita `first_name`, `last_name`, `email`, `password` y `confirm_password`; rechaza propiedades extra, incluido cualquier `role`. Nombres se recortan; email se recorta y normaliza a minúsculas (sin modificar alias `+` ni puntos); password tiene longitud de 12 a 128 caracteres y confirmación exacta. Respuestas: 201 al crear, 409 por email existente, 422 por entrada inválida y 503 genérico si Mongo no está disponible. La colección `users` crea idempotentemente el índice único `user_email_unique` al registrar y Mongo maneja duplicados concurrentes.
 
-La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confirm_password` nunca se persiste; la respuesta pública es una allowlist que excluye hash y secretos. La cuenta comienza con `email_verified=false` e `is_active=true`: activa describe el estado administrativo inicial, no verifica el correo ni crea una sesión. La política 409 revela si un email ya está registrado y debe revisarse antes de exponer públicamente el servicio (riesgo de enumeración). No se implementan login, sesiones/cookies/tokens, envío/verificación de email, recuperación de contraseña, frontend de usuarios ni roles privilegiados.
+La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confirm_password` nunca se persiste; la respuesta pública es una allowlist que excluye hash y secretos. La cuenta comienza con `email_verified=false` e `is_active=true`: activa describe el estado administrativo inicial, no verifica el correo ni crea una sesión. La política 409 revela si un email ya está registrado y debe revisarse antes de exponer públicamente el servicio (riesgo de enumeración). La autenticación se implementa en la sección 6B; envío/verificación de email, recuperación de contraseña, frontend de usuarios y roles privilegiados siguen fuera de alcance.
+
+## Login y sesiones de clientes (Etapa 6B)
+
+- `POST /api/auth/login` exige un `Origin` exacto de la lista configurada y devuelve 401 genérico para email/contraseña inválidos, usuario inexistente o cuenta inactiva. CUSTOMER activo puede iniciar sesión con `email_verified=false`; esto no habilita pedidos ni verifica el correo.
+- La sesión es stateful en Mongo. Se genera un secreto aleatorio de 256 bits; solo se guarda su SHA-256 junto con `user_id`, fechas de creación/expiración y el hash SHA-256 de CSRF. La validez temporal se comprueba en cada solicitud; el índice TTL es solo limpieza eventual.
+- La cookie `pin_cakes_session` es `HttpOnly`, `SameSite=Lax`, `Path=/api` y coincide con la duración de sesión (60 minutos por defecto; ajustable 5–1440). En producción `Secure` es obligatorio; en desarrollo HTTP es falso por defecto.
+- `GET /api/auth/me` carga el estado actual del usuario, devuelve una allowlist y emite un token CSRF nuevo. Sesiones expiradas/revocadas, usuarios ausentes e inactivos responden 401.
+- `POST /api/auth/logout` exige Origin confiable y `X-CSRF-Token` válido, revoca la sesión en Mongo y expira la cookie. Si Mongo falla, devuelve 503 y no declara logout exitoso.
+- Throttling compartido en Mongo: 5 fallos por hash(email + dirección cliente observada) y 50 por dirección en ventana de 15 min; responde 429 con `Retry-After`. La dirección es `request.client.host`; no se confía en `X-Forwarded-For`. Los contadores se guardan bajo claves hash y usan TTL para limpieza.
+- Dependencias reutilizables permiten consultar identidad, exigir usuario activo, rol CUSTOMER/EMPLOYEE/ADMIN, validar CSRF y Origin. No se crean cuentas privilegiadas ni rutas administrativas en 6B.
+- CORS usa lista exacta de orígenes, habilita credenciales y permite `X-CSRF-Token`; nunca combinar wildcard con credenciales. Next.js todavía no consume estas rutas ni integra formularios.
 
 ## Integración con Next.js (Etapa 5C)
 
@@ -53,7 +64,7 @@ La API publica únicamente categorías/productos sintéticos marcados `is_demo`;
 
 ## Configuración
 
-Pydantic Settings lee variables `PINCAKES_*` del entorno y un `.env` local opcional (no versionado). Copiar `.env.example` como `.env` para personalizar valores locales. Orígenes CORS se expresan como arreglo JSON. La lista por defecto solo autoriza `http://localhost:3000`; métodos y headers permitidos son explícitos y no se permiten credenciales CORS. OpenAPI y las UIs de documentación se pueden deshabilitar con `PINCAKES_DOCS_ENABLED=false`.
+Pydantic Settings lee variables `PINCAKES_*` del entorno y un `.env` local opcional (no versionado). Copiar `.env.example` como `.env` para personalizar valores locales. Orígenes CORS se expresan como arreglo JSON. La lista por defecto solo autoriza `http://localhost:3000`; métodos y headers permitidos son explícitos y credentials se habilitan para la cookie de sesión. No usar wildcard con credenciales. OpenAPI y las UIs de documentación se pueden deshabilitar con `PINCAKES_DOCS_ENABLED=false`.
 
 MongoDB se configura con `PINCAKES_MONGODB_URI`, `PINCAKES_MONGODB_DATABASE` y `PINCAKES_MONGODB_TIMEOUT_MS`; también se reconocen `MONGODB_URI` y `MONGODB_DATABASE`. La URI es secreta y nunca se imprime. El valor de ejemplo apunta solo a loopback y a `pin_cakes_catalog_demo`; para uso seguro usa una base local no productiva. El cliente `AsyncMongoClient` se crea una vez por aplicación y se cierra en el lifespan. No se hace ping obligatorio al iniciar, por lo que health sigue funcionando cuando Mongo no existe; las operaciones del catálogo fallan de forma controlada.
 
@@ -75,6 +86,6 @@ python -m scripts.seed_catalog
 
 El comando crea índices únicos por slug y un índice de consulta; hace upsert de las categorías/productos demo (marcados `is_demo`) y muestra conteos insertados/actualizados. Es repetible, no elimina colecciones ni documentos ajenos y se niega a ejecutarse en `production`, con hosts no locales o nombres de base que no parezcan de desarrollo/prueba. El cliente usa `tz_aware=True` para que las fechas BSON UTC satisfagan el contrato de fecha con zona horaria de la API. Los textos/precios/fechas son los mismos valores ficticios del catálogo frontend; no son ofertas comerciales. Los endpoints de lectura filtran `is_demo: true` para no exponer accidentalmente registros ajenos al catálogo sintético.
 
-## Límites de 5B
+## Límites de 6B
 
-No se implementan mutaciones/admin, autenticación, pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Los documentos del seed son exclusivamente sintéticos. La verificación manual de Mongo local no equivale a pruebas de despliegue/producción ni cambia estos límites de alcance.
+No se implementan pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Tampoco se implementan verificación/recuperación de correo, cambio de contraseña, gestión de sesiones concurrentes o bootstrap administrativo. La suite automatizada usa fakes; la verificación manual en Mongo local no equivale a pruebas de despliegue TLS/proxy productivo.

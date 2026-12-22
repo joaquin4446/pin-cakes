@@ -14,7 +14,12 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 ## User implementado en Etapa 6A
 - `first_name`, `last_name`, `email` normalizado trim + lowercase (identidad case-insensitive), `password_hash` Argon2id, `role: CUSTOMER`, `email_verified: false`, `is_active: true`, `created_at` UTC. Índice Mongo único `user_email_unique`.
 - Request de registro incluye confirmación efímera, nunca persistida; el registro público no puede seleccionar rol ni campos adicionales. La salida pública omite hash.
-- `is_active=true` es solo el estado inicial y no equivale a verificación ni a una sesión autenticada. Alta de roles privilegiados, `updated_at`, verificación y login quedan fuera de Etapa 6A.
+- `is_active=true` es el estado inicial, no equivale a verificación ni a una sesión autenticada. `updated_at` se incorpora al crear usuarios en 6B; registros históricos no se migran automáticamente.
+
+## Session y AuthRateLimit implementados en Etapa 6B
+- `Session`: `token_hash` SHA-256 único, `csrf_hash` SHA-256, `user_id`, `created_at`, `expires_at`. Tokens secretos no se guardan en claro. Cada consulta valida `expires_at > now`; TTL solo limpia registros vencidos.
+- `AuthRateLimit`: `_id` determinista hash con dimensión, contador, `window_started_at`, `expires_at`; índice TTL para limpieza. Las dimensiones email/origen no se guardan en claro.
+- Login permite usuarios CUSTOMER activos no verificados, pero `email_verified` sigue siendo falso y no implica autorización de pedidos.
 
 ## CustomerProfile
 - `user_id`: referencia única a `User` con rol CUSTOMER.

@@ -6,7 +6,7 @@
 - Suite backend: 48/48 pruebas aprobadas y Ruff limpio. Verificación manual en Mongo local con base exclusiva `pincakes_users_6a_test`: Uvicorn devolvió 201, health 200; duplicado con variación de mayúsculas devolvió 409; se comprobó índice `user_email_unique` único y documento con hash Argon2id, sin confirmación. No se borró ninguna base/colección ni se tocó catálogo. No se implementaron pruebas persistentes de integración automática.
 - Login, sesiones, tokens, correo, frontend de usuarios, perfiles, pedidos e imágenes no pertenecen a 6A.
 
-## Etapa actual: 5C — integración de catálogo Next.js → FastAPI → MongoDB (validación completada; publicación pendiente)
+## Etapa 5C — integración de catálogo Next.js → FastAPI → MongoDB (completada y publicada)
 - Next Server Components consultan categorías, listado y detalle mediante `fetch` privado a FastAPI; caché desactivada con `no-store` y sin fallback al fixture. Listado/detalle incluyen los siete productos demo y sus tres estados.
 - Adaptador mapea schemas snake_case API al modelo camelCase frontend; filtros/búsqueda/orden siguen aplicándose en Next sobre productos API.
 - Listado/detalle muestran estados de error; se distingue 404 de 503 y fallo de conexión. El carrito sigue en memoria y guarda snapshot del producto API, usa ID Mongo como ID de línea, rechaza no disponibles y permite personalizar los sujetos a cotización.
@@ -17,6 +17,10 @@
 - Validación final: 29 pruebas frontend y 38 backend aprobadas; ESLint y Ruff sin errores; build de producción Next.js exitoso; `git diff --check` limpio.
 - Commit de integración 5C publicado en `main`; se registra el cierre y no se inicia una etapa posterior.
 - No se incluyen pedidos, autenticación, pagos, administración, storage ni imágenes.
+
+## Etapa actual: 6B — login, sesión y controles iniciales (en implementación)
+- 6A permanece cerrada y publicada. 6B se limita al backend: login, sesión Mongo revocable, `/me`, logout, CSRF, rate limiting y dependencias iniciales de autorización.
+- No iniciar formularios Next.js ni pedidos, verificación/recuperación de email o administración en esta etapa.
 
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.

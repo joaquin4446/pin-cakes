@@ -23,6 +23,7 @@ async def create_customer(
     await users.create_index(
         [("email", ASCENDING)], unique=True, name="user_email_unique"
     )
+    now = datetime.now(UTC)
     document = {
         "first_name": first_name,
         "last_name": last_name,
@@ -31,7 +32,8 @@ async def create_customer(
         "role": "CUSTOMER",
         "email_verified": False,
         "is_active": True,
-        "created_at": datetime.now(UTC),
+        "created_at": now,
+        "updated_at": now,
     }
     try:
         result = await users.insert_one(document)
