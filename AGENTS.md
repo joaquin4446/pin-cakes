@@ -11,7 +11,7 @@ Construir por etapas una aplicación de repostería con landing, catálogo, soli
 - No instalar dependencias ni conectar servicios sin autorización de la etapa correspondiente.
 
 ## Organización
-`frontend/` y `backend/` reservados para etapas futuras; `specs/` contiene requisitos; `docs/`, documentación auxiliar y activos oficiales; `memory-bank/` mantiene contexto, arquitectura, decisiones y progreso; `.agents/rules/` contiene reglas breves por ámbito.
+`frontend/` contiene la base Next.js y la landing provisional de Etapa 2; `backend/` sigue reservado para una etapa futura. `specs/` contiene requisitos; `docs/`, documentación auxiliar y activos oficiales; `memory-bank/` mantiene contexto, arquitectura, decisiones y progreso; `.agents/rules/` contiene reglas breves por ámbito.
 
 ## Método de trabajo
 1. Leer este archivo, las reglas aplicables y los documentos pertinentes de `specs/` y `memory-bank/`.
@@ -30,4 +30,4 @@ No versionar secretos, `.env`, dumps de bases de datos, datos personales, pedido
 El logo oficial del estudiante es la referencia principal y debe preservarse sin modificar. El archivo encontrado se conserva en `docs/assets/logo/pincakes-logo.png`; consultar `docs/ASSETS.md`. Los tonos indicados en `specs/FRONTEND_SPEC.md` son propuesta inicial, revisable.
 
 ## Límite de etapa
-La Etapa 1B actualiza solo documentación. No crear pantallas, endpoints, modelos ejecutables, conexión a MongoDB ni mecanismos reales de autenticación. Trabajar por etapas aprobadas, mantener commits frecuentes y revisar pruebas antes de publicar. No incluir cobros en línea en el MVP.
+La Etapa 2 está limitada al scaffold Next.js/Tailwind y una landing provisional. No implementar catálogo completo, carrito, pedidos, endpoints, backend, conexión a MongoDB, mecanismos reales de autenticación ni paneles. Trabajar por etapas aprobadas, mantener commits frecuentes y revisar pruebas antes de publicar. No incluir cobros en línea en el MVP.

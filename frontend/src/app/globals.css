@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand-pink: #f7cde2;
+  --color-brand-rose: #f9b3b1;
+  --color-brand-deep-rose: #e69594;
+  --color-brand-cream: #fef4f1;
+  --color-brand-ink: #6d4051;
+}
+
+:root {
+  color-scheme: light;
+  --background: #fef4f1;
+  --foreground: #6d4051;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  min-width: 320px;
+  color: var(--foreground);
+  background:
+    radial-gradient(ellipse at 12% 16%, rgb(247 205 226 / 0.48), transparent 38%),
+    var(--background);
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}

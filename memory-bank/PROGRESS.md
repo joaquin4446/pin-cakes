@@ -1,34 +1,27 @@
 # Progreso
 
-## Etapa actual: 1B — actualización documental de arquitectura, autenticación y roles
-Estado: en curso hasta validar el diff y crear commit local. Rama de trabajo prevista: `main`; no hay remoto.
+## Etapa actual: 2 — frontend base Next.js y Tailwind CSS
+Estado: implementación y validaciones locales completadas; pendiente revisión final, commit y evaluación condicional de publicación personal en GitHub autorizada por el usuario. No se ha configurado remoto.
 
-## Etapa 1 — inicialización y documentación
-Completada en commit `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`. Se inicializó Git local y se crearon estructura mínima, reglas y especificaciones conceptuales. No se creó aplicación ejecutable ni se instalaron dependencias.
+## Etapas completadas
+- Etapa 1 — inicialización y documentación: commit `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`.
+- Etapa 1B — arquitectura, autenticación y roles documentados: commit `0b42ca5c5e71beb91efaf1cce8ee6b97ab4dc795`.
+- Etapa 2 — frontend base Next.js, React/JavaScript, Tailwind local/PostCSS y landing provisional: cambios en preparación para commit.
 
-## Verificado al inicio de Etapa 1B
-- Directorio `C:\Users\joaqu\Desktop\Proyectos\Pin-cakes`, rama `main`, árbol limpio.
-- Último commit: `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`.
-- Sin remotos configurados.
-- Logo `docs/assets/logo/pincakes-logo.png` existe y conserva SHA-256 `45192DA5297C8003594A62F677D7727F10F9576A248819335CD52573DEFB48EC`.
+## Implementado en Etapa 2
+- Next.js `16.5.3`, React/React DOM `19.3.1`, JavaScript/JSX, App Router en `src/`, ESLint y npm.
+- Tailwind CSS y `@tailwindcss/postcss` `4.3.5`, PostCSS `8.5.35`, con plugin PostCSS local y `@import "tailwindcss"`.
+- Webpack fijado en scripts `dev` y `build`: la documentación vigente de Next separa el loader Tailwind Turbopack del flujo PostCSS/webpack. Decisión explícita para mantener PostCSS aprobado.
+- Logo original copiado a `frontend/public/brand/pincakes-logo.png`; los dos archivos tienen SHA-256 `45192DA5297C8003594A62F677D7727F10F9576A248819335CD52573DEFB48EC`.
+- Landing provisional en español con logo, identidad Pin Cakes, paleta provisional, texto de tienda en desarrollo y metadata noindex; sin datos de negocio inventados.
+- Sin autenticación, catálogo, carrito, pedidos, backend ni conexión de base de datos.
 
-## Cambios documentales Etapa 1B
-Actualizar Tailwind a npm + PostCSS local; agregar roles CUSTOMER/EMPLOYEE/ADMIN, registro solo cliente, sesión segura propuesta, RBAC/propiedad, pedidos con estados e historial, mensajes, asignaciones, rutas y contratos API conceptuales; proteger datos y ampliar roadmap. Todo sigue sin implementación.
+## Validaciones de Etapa 2
+- `npm run lint` (en `frontend/`): completado, sin errores ni warnings.
+- `npm run build` (Webpack): completado; `/` y `/_not-found` se prerenderizan estáticamente.
+- `npm audit` (en `frontend/`): 0 vulnerabilidades reportadas.
+- `git check-ignore frontend/node_modules frontend/.next`: ambos ignorados.
+- HTTP local: página `200`, metadata/idioma/texto, PNG `200` y CSS procesado con utilidades Tailwind verificados. En navegador se confirmó logo cargado y sin desbordamiento horizontal a 390, 768 y 1440 px.
 
-## Etapas aprobadas en roadmap
-1. Inicialización y documentación — completada.
-1B. Actualización de arquitectura y usuarios — actual.
-2. Frontend base Next.js y Tailwind.
-3. Landing y catálogo.
-4. Carrito y personalización.
-5. Backend FastAPI y MongoDB.
-6. Persistencia de pedidos e imágenes.
-7. Autenticación, registro y perfiles.
-8. Paneles de cliente, empleado y administrador.
-9. Integración integral.
-10. Auditoría y entrega.
-
-Dependencias: 2 prepara aplicación y estilos; 3 construye presentación pública sobre datos aprobados; 4 concreta contrato/flujo de solicitud; 5 prepara API y persistencia; 6 depende de pedidos e infraestructura de archivos; 7 depende de backend/almacenamiento de sesiones y decisiones de seguridad; 8 depende de autenticación, RBAC y modelos/operaciones; 9 integra componentes previamente probados; 10 requiere decisiones de privacidad y operación. Son orden de planificación, no autorización automática ni compromiso de alcance detallado.
-
-## No hecho
-No hay pantallas, endpoints, paquete instalado, autenticación real, modelos ejecutables, conexión MongoDB/GridFS ni datos reales de clientes. No crear remoto ni hacer push.
+## Próximo paso y límites
+Revisar diff, secretos, lockfile y logo; crear commit local `feat: initialize Pin Cakes Next.js frontend with Tailwind`. Después comprobar `gh`, identidad autenticada, disponibilidad exacta de `joaquin4446/pin-cakes` y contenido del commit; publicar solo si se satisfacen todas las condiciones indicadas por el usuario. Detenerse al cerrar Etapa 2; etapas siguientes no quedan autorizadas automáticamente.

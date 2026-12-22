@@ -21,6 +21,16 @@
 | Dinero en unidad menor entera + moneda o Decimal exacto | Evitar floats. |
 | Logo preservado; paleta actual es propuesta basada en referencia de marca | Contraste y tokens requieren validación visual. |
 
+## Decisiones de implementación — Etapa 2
+
+| Decisión | Motivo / condición |
+|---|---|
+| Scaffold frontend en JavaScript, React 19, Next.js 16 App Router y `src/` | Sigue el stack aprobado; sin TypeScript ni repositorio Git anidado. |
+| Tailwind CSS 4.3.5 mediante `@tailwindcss/postcss` y PostCSS 8.5.35 | Dependencias locales; la hoja global importa `tailwindcss`; sin CDN. |
+| Scripts `dev` y `build` ejecutan Next con `--webpack` | La documentación actual diferencia `@tailwindcss/turbopack` para Turbopack y PostCSS para Webpack/Rspack. Mantiene PostCSS como se aprobó, evitando loaders paralelos. |
+| Landing inicial no indexable (`robots: noindex, nofollow`) | Página únicamente provisional, no contenido comercial completo. Revisar al lanzar páginas públicas aprobadas. |
+| Logo preservado byte por byte en `frontend/public/brand/` | SHA-256 coincide con el activo oficial en `docs/assets/logo/`. |
+
 ## Decisiones pendientes
 - Pedido de invitado frente a requisito de cuenta.
 - Método exacto de sesión, dominios, proxy y despliegue; estrategia CSRF/CORS.
