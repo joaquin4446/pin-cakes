@@ -36,6 +36,11 @@ Componentes sugeridos: navegación pública, landing/catálogo, controles, resum
 
 Estados de carga, vacío, error y sesión expirada deben comunicarse. El carrito no es persistencia de pedidos. Mensajería inicial por solicitudes HTTP y actualización de pantalla, no chat en tiempo real. Las imágenes privadas solo se solicitan vía backend autorizado.
 
+### Implementación demostrativa temporal (Etapa 4B)
+La ruta `/carrito` implementa exclusivamente una vista previa cliente no persistente. `CartProvider` mantiene líneas en Context en memoria; cada adición tiene ID propio y conserva cantidad, indicaciones y referencias `File`, sin combinar personalizaciones ni usar storage, cookies o API. Al recargar, el carrito se pierde. Las previews `blob:` se crean y limpian localmente en la vista.
+
+La cantidad se limita a 1–20. Solo se pueden añadir productos de demo disponibles o sujetos a cotización; los no disponibles se rechazan. El subtotal suma únicamente precios demo numéricos en unidades menores y excluye líneas por cotizar, mostradas como “Precio por confirmar”. La interfaz ofrece vacío, ajuste de cantidad, eliminación individual y vaciado con confirmación; no ofrece edición de texto/imágenes, checkout, envío ni creación de pedido. No usar esta implementación como contrato comercial ni sustituir persistencia de servidor.
+
 ## Accesibilidad y SEO
 Semántica HTML, `lang="es"`, etiquetas, jerarquía de encabezados, foco visible, teclado, contraste, alt útil, estados anunciables y responsive. Metadata por página; no inventar dominio/canonical, favicon derivado sin permiso ni contenido indexable privado. Paneles, perfiles, pedidos y recuperación no deben indexarse como contenido público.
 

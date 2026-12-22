@@ -9,6 +9,7 @@ import {
   validateInstructions,
 } from "@/lib/customization";
 import ReferenceImagePicker from "@/components/reference-image-picker";
+import { useCart } from "@/context/cart-context";
 
 export default function ProductCustomizationForm({ productId }) {
   const quantityId = useId();
@@ -21,6 +22,8 @@ export default function ProductCustomizationForm({ productId }) {
   const [referenceFiles, setReferenceFiles] = useState([]);
   const [quantityMessage, setQuantityMessage] = useState("");
   const [instructionsMessage, setInstructionsMessage] = useState("");
+  const [cartMessage, setCartMessage] = useState("");
+  const { addItem } = useCart();
 
   function setSafeQuantity(value) {
     const next = normalizeQuantity(value, quantity);
@@ -43,6 +46,17 @@ export default function ProductCustomizationForm({ productId }) {
     specialInstructions: instructions,
     referenceFiles,
   });
+
+  function handleAddToCart() {
+    const validation = validateInstructions(instructions);
+    if (!validation.valid) {
+      setInstructionsMessage(validation.message);
+      setCartMessage("Revisa las indicaciones antes de continuar.");
+      return;
+    }
+    const result = addItem(conceptualSelection);
+    setCartMessage(result.message);
+  }
 
   return (
     <section aria-labelledby="customization-title" className="rounded-4xl border border-brand-ink/10 bg-white/85 p-5 shadow-[0_16px_45px_rgba(109,64,81,0.06)] sm:p-7">
@@ -98,9 +112,10 @@ export default function ProductCustomizationForm({ productId }) {
       </div>
 
       <aside className="mt-6 rounded-2xl border border-amber-900/15 bg-amber-50 px-4 py-3 text-sm font-medium leading-6 text-amber-950" role="note">
-        Vista previa de personalización: las imágenes y observaciones aún no se guardan ni se envían.
+        Vista previa temporal: esta selección no se guarda ni se envía, y no crea un pedido.
       </aside>
-      <p className="mt-4 text-sm text-brand-ink/75">El carrito se habilitará próximamente. Esta selección es temporal y no crea un pedido.</p>
+      <button className="button-primary mt-5 w-full sm:w-auto" onClick={handleAddToCart} type="button">Añadir al carrito temporal</button>
+      <p aria-live="polite" className="mt-3 min-h-6 text-sm font-medium text-brand-ink" role="status">{cartMessage}</p>
       <output aria-label="Selección temporal conceptual" className="sr-only" data-product-id={conceptualSelection.productId} data-quantity={conceptualSelection.quantity} data-special-instructions={conceptualSelection.specialInstructions} data-reference-file-count={conceptualSelection.referenceFiles.length}>
         {`Cantidad ${conceptualSelection.quantity}. ${conceptualSelection.specialInstructions ? "Indicaciones añadidas." : "Sin indicaciones."} ${conceptualSelection.referenceFiles.length} ${conceptualSelection.referenceFiles.length === 1 ? "imagen" : "imágenes"} de referencia.`}
       </output>

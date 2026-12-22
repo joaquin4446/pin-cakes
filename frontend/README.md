@@ -1,6 +1,6 @@
 # Pin Cakes — Frontend
 
-Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, la ruta `/productos` (catálogo demo con filtros) y `/productos/[slug]` (ficha demo con personalización temporal). Los datos, precios y disponibilidad son ficticios y se muestran con avisos claros. No hay catálogo comercial real, carrito funcional, pedidos, autenticación ni backend.
+Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, `/productos` (catálogo demo), `/productos/[slug]` (ficha demo con personalización) y `/carrito` (vista previa temporal de líneas personalizadas). Los datos, precios y disponibilidad son ficticios y se muestran con avisos claros. No hay catálogo comercial real, persistencia, pedidos, checkout, autenticación ni backend.
 
 ## Requisitos
 
@@ -41,8 +41,12 @@ npm audit
 - `src/data/demo-catalog.js` contiene categorías/productos sintéticos compatibles conceptualmente con `Product`/`Category` de `specs/DATA_MODEL.md`; no representan ofertas reales. Las imágenes son placeholders CSS neutros.
 - `src/lib/catalog.js` contiene la lógica pura reutilizable: normaliza mayúsculas, tildes y espacios, filtra por categoría y texto, y ordena por popularidad de demo, precio numérico (sin precio al final) o timestamp demo. Desempata por ID y copia antes de ordenar.
 - `src/components/product-card.js` renderiza datos de demo y etiqueta categoría, precio y disponibilidad como demostrativos; el nombre enlaza por teclado y puntero al detalle correspondiente.
-- `src/components/product-customization-form.js` mantiene en estado local React una selección conceptual con `productId`, `quantity`, `specialInstructions` y `referenceFiles`. La cantidad va de 1 a 20; las indicaciones tienen límite visible de 500 caracteres. No hay acción de agregar ni estado global/persistente.
+- `src/components/product-customization-form.js` mantiene una selección con `productId`, `quantity`, `specialInstructions` y `referenceFiles`, y permite añadir una línea independiente al carrito temporal. La cantidad va de 1 a 20; las indicaciones tienen límite visible de 500 caracteres. Cada adición crea una nueva línea, incluso si el producto ya estaba seleccionado con otra personalización.
 - `src/components/reference-image-picker.js` admite JPG/PNG/WebP, máximo 3 archivos de hasta 5 MiB cada uno. Las previsualizaciones usan `URL.createObjectURL` y sus URLs se revocan al eliminar o desmontar. No se usa `localStorage`, Base64, carpeta `public/` ni solicitudes de carga.
+- `src/context/cart-context.js` ofrece estado React en memoria a través de `CartProvider` y Context; `src/app/layout.js` permanece Server Component. `src/components/cart-link.js` añade acceso y contador de unidades a los menús de escritorio y móvil.
+- `src/lib/cart.js` contiene lógica pura de validación, adición de líneas, cantidad, eliminación, conteo y subtotal en unidades menores. Un precio `null` se representa como “Precio por confirmar” y no entra en el subtotal.
+- `/carrito` muestra líneas y personalizaciones, permite cambiar cantidad, eliminar una línea o vaciar todo (con confirmación), y presenta un resumen claramente referencial. Las imágenes `File` siguen en memoria durante navegación cliente; sus object URLs de vista se crean y revocan por componente.
+- Todo el carrito se pierde al recargar o salir de la aplicación. No se usa storage del navegador, cookies, backend, upload, checkout, pagos ni envío de pedidos. Las líneas y subtotales son solo una demostración, no una solicitud comercial.
 - Todas las fichas y sus metadatos mantienen `noindex, nofollow`; muestran que el catálogo y precios son demostrativos y que imágenes/observaciones todavía no se guardan ni envían.
 - Compartición URL: `?categoria=<id>&buscar=<texto>&orden=<opción>`; categorías también aceptan slug en URL. Valores inválidos vuelven a todos/popularidad. Los valores predeterminados se omiten al escribir URL.
 - `npm test` ejecuta las pruebas unitarias con `node --test`, sin dependencia adicional.
@@ -61,6 +65,6 @@ Categorías y catálogo, textos definitivos de marca e historia, equipo, product
 
 ## Estado de etapa y comprobaciones
 
-Etapas 3A, 3B y 4A implementan landing, catálogo demo y fichas con personalización temporal exclusivamente frontend. Los nombres, importes, popularidad, fechas, categorías y disponibilidad son sintéticos y no ofertas; hay avisos visibles. Para sustituirlos por datos reales, confirmar catálogo y luego usar un contrato/API validado en etapa posterior; no se conectó servicio externo. El frontend todavía no guarda pedidos ni selección de personalización. Carrito funcional, pedidos, autenticación y backend siguen fuera de alcance.
+Etapas 3A, 3B y 4A, junto con 4B, implementan landing, catálogo demo, fichas y carrito exclusivamente frontend. Los nombres, importes, popularidad, fechas, categorías y disponibilidad son sintéticos y no ofertas; hay avisos visibles. Para sustituirlos por datos reales, confirmar catálogo y luego usar un contrato/API validado en etapa posterior; no se conectó servicio externo. El frontend no persiste el carrito ni guarda pedidos. Autenticación y backend siguen fuera de alcance.
 
 Versiones/opciones contrastadas con [requisitos de Next.js](https://nextjs.org/docs/app/getting-started/installation), [CLI create-next-app](https://nextjs.org/docs/app/api-reference/cli/create-next-app), [integración Tailwind + Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs) y [CSS en App Router](https://nextjs.org/docs/app/getting-started/css). `package-lock.json` permite instalaciones reproducibles.

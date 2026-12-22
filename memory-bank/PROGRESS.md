@@ -1,7 +1,7 @@
 # Progreso
 
-## Etapa actual: 4A — detalle y personalización inicial
-Estado: Etapa 4A completada, validada y publicada en `origin/main` mediante `81710a1c2035ca6c8ce569bb44b6764a35c6c930` (`feat: add Pin Cakes product detail and customization`). Antes de iniciar la función se corrigió/publicó la omisión del catálogo demo con `ce5032d6a97595e33b2ca1ebd999ab0c94e20078` (`fix: track Pin Cakes demo product catalog`); `frontend/src/data/demo-catalog.js` ya está versionado.
+## Etapa actual: 4B — carrito temporal frontend
+Estado: implementación y validación completadas; publicación pendiente. El alcance se limita a carrito de demostración en memoria, sin persistencia ni backend. La etapa 4A está completada y publicada en `81710a1c2035ca6c8ce569bb44b6764a35c6c930` (`feat: add Pin Cakes product detail and customization`). Antes se corrigió/publicó la omisión del catálogo demo con `ce5032d6a97595e33b2ca1ebd999ab0c94e20078` (`fix: track Pin Cakes demo product catalog`).
 
 ## Etapas completadas
 - Etapa 1 — inicialización y documentación: commit `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`.
@@ -77,3 +77,11 @@ Estado: Etapa 4A completada, validada y publicada en `origin/main` mediante `817
 - El estado conceptual y el picker no persisten ni suben archivos; no hay CTA de compra. No se dio por probado con browser el selector de archivos nativo real ni la matriz de teclado completa.
 - `npm audit --json` reportó 0 vulnerabilidades. `npm ci` en el workspace falló con EPERM por módulo nativo ocupado, por lo que lint/tests/build se ejecutaron desde extracción temporal limpia; el servidor temporal escuchó en 3101 y no se interrumpió el servidor existente.
 - Commit publicado: `81710a1c2035ca6c8ce569bb44b6764a35c6c930`; `HEAD` y `origin/main` coinciden y el árbol quedó limpio. No se implementan ni comienzan etapas posteriores en este cierre.
+
+## Alcance Etapa 4B (completada; publicación pendiente)
+- Auditoría del picker de 4A en clon aislado: label visible abre selector nativo; selección múltiple admite tres imágenes, rechaza el cuarto y formatos no admitidos con mensaje; eliminar actualiza la lista y contador. El flujo de teclado lleva foco al input etiquetado, Enter abre selector. No se probó cada tecla de confirmación/descartar del diálogo nativo en todos los sistemas.
+- Núcleo `src/lib/cart.js`, Context en memoria, proveedor en layout server y link/contador cliente pequeño en el header.
+- Ruta `/carrito`, líneas independientes con personalización/archivos, cantidades, eliminación, vaciado confirmado y resumen con cotizaciones excluidas del subtotal.
+- `node --test`: 23/23 tests aprobados. En copia temporal aislada, `npm run lint` terminó sin errores ni warnings, `npm run build` fue exitoso y `npm audit` reportó 0 vulnerabilidades; la instalación de dependencias del workspace no se modificó.
+- Browser en servidor aislado: se verificó navegación SPA conservando líneas y personalización, cantidades/resumen, línea por cotizar excluida del subtotal, eliminación, estado vacío y pérdida del carrito al recargar. Sin overflow horizontal a 390, 768 y 1440 px. Para imágenes se usaron exclusivamente fixtures sintéticos en la auditoría del selector 4A.
+- El servidor preexistente en puerto 3000 devolvió HTTP 500; no se terminó. La validación visual se aisló en puerto 3001 y no se cargaron datos privados.

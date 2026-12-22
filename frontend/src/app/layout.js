@@ -1,4 +1,5 @@
 import "./globals.css";
+import { CartProvider } from "@/context/cart-context";
 
 export const metadata = {
   title: "Pin Cakes | Repostería para celebrar a tu manera",
@@ -13,7 +14,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="es">
-      <body>{children}</body>
+      <body><CartProvider>{children}</CartProvider></body>
     </html>
   );
 }

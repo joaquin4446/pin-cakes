@@ -13,7 +13,7 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 - Backend: Python, FastAPI, Pydantic y REST.
 - Datos: MongoDB; GridFS como opción inicial local para imágenes, pendiente de validación en etapa backend.
 
-La aplicación actual contiene una landing responsive, un catálogo de demostración y fichas frontend por slug. Las fichas permiten probar cantidad, indicaciones y referencias de imagen únicamente en memoria local: no se guardan ni se envían. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. No hay carrito funcional, pedidos, autenticación, API ni conexión de base de datos.
+La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. No hay pedidos, autenticación, checkout, API ni conexión de base de datos.
 
 ## Organización
 ```text
@@ -33,7 +33,7 @@ AGENTS.md       instrucciones generales para agentes
 3A. Landing comercial — **implementada**.
 3B. Catálogo frontend demostrativo con búsqueda, categorías y orden — **implementado**.
 4A. Detalle de producto y personalización inicial local — **completada y publicada**.
-4. Carrito y personalización persistente — **pendiente; no autorizado en esta etapa**.
+4B. Carrito temporal frontend con líneas personalizadas — **en implementación**.
 5. Backend FastAPI y MongoDB.
 6. Persistencia de pedidos e imágenes.
 7. Autenticación, registro y perfiles.
@@ -41,7 +41,7 @@ AGENTS.md       instrucciones generales para agentes
 9. Integración integral.
 10. Auditoría y entrega.
 
-El orden refleja dependencias: el scaffold precede a páginas; las decisiones de solicitud informan contratos; pedidos/archivos preceden a seguimiento completo; autenticación y RBAC deben estar listos antes de paneles privados; integración y auditoría vienen después. Es un plan, no autorización para implementar etapas futuras; alcance y decisiones pendientes se revisan al comenzar cada fase.
+El orden refleja dependencias: el scaffold precede a páginas; las decisiones de solicitud informan contratos; pedidos/archivos preceden a seguimiento completo; autenticación y RBAC deben estar listos antes de paneles privados; integración y auditoría vienen después. El carrito 4B es una vista previa solo frontend, no constituye persistencia ni autorización para implementar etapas futuras; alcance y decisiones pendientes se revisan al comenzar cada fase.
 
 ## Colaboración
 Leer `AGENTS.md`, reglas de `.agents/rules/`, `specs/` y `memory-bank/`. Confirmar datos de negocio; proteger secretos y datos de clientes. Hacer commits frecuentes, revisar diff y ejecutar pruebas aplicables antes de publicar. Configurar remoto o hacer push solo con autorización expresa y comprobación previa de identidad, destino y secretos.

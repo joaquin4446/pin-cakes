@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { navigationLinks } from "./navigation";
+import CartLink from "@/components/cart-link";
 
 export default function SiteHeader() {
   return (
@@ -36,6 +37,7 @@ export default function SiteHeader() {
                 </a>
               </li>
             ))}
+            <li><CartLink /></li>
           </ul>
         </nav>
 
@@ -65,6 +67,7 @@ export default function SiteHeader() {
                   </a>
                 </li>
               ))}
+              <li><CartLink mobile /></li>
             </ul>
           </nav>
         </details>
