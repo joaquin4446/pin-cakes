@@ -32,7 +32,7 @@ AGENTS.md       instrucciones generales para agentes
 2. Frontend base Next.js y Tailwind — **completada**.
 3A. Landing comercial — **implementada**.
 3B. Catálogo frontend demostrativo con búsqueda, categorías y orden — **implementado**.
-4A. Detalle de producto y personalización inicial local — **implementada; validación final pendiente**.
+4A. Detalle de producto y personalización inicial local — **completada y publicada**.
 4. Carrito y personalización persistente — **pendiente; no autorizado en esta etapa**.
 5. Backend FastAPI y MongoDB.
 6. Persistencia de pedidos e imágenes.
