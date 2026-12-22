@@ -5,4 +5,4 @@
 - Separar vistas públicas y protegidas por rol (`CUSTOMER`, `EMPLOYEE`, `ADMIN`); los controles de interfaz mejoran UX, no sustituyen autorización del backend.
 - Usar componentes reutilizables con responsabilidades claras; etiquetas semánticas, idioma español, teclado, contraste y responsive.
 - No inventar productos, precios, testimonios, contactos, logo ni URL. Consultar la especificación y pedir confirmación.
-- No renderizar formularios o pantallas antes de la autorización de la etapa correspondiente; agregar pruebas de componentes al implementar.
+- Etapa 3A autoriza únicamente landing y navegación por secciones. No simular envío/guardado ni renderizar formularios de pedido. Catálogo funcional, rutas y pantallas de etapas posteriores requieren autorización y contenido comercial verificado.

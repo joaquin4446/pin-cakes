@@ -9,17 +9,17 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 - Autenticación y autorización verificadas por FastAPI en cada operación; el frontend no es frontera de seguridad.
 
 ## Tecnologías
-- Frontend implementado: JavaScript, React 19, Next.js 16 App Router, JSX y Tailwind CSS 4 instalado localmente con npm y configurado con PostCSS. Sin Play CDN ni scripts externos. Véase [`frontend/README.md`](frontend/README.md) para comandos, versiones y decisión del bundler.
+- Frontend implementado: JavaScript, React 19, Next.js 16 App Router, JSX y Tailwind CSS 4 instalado localmente con npm y configurado con PostCSS. Sin Play CDN ni scripts externos. Véase [`frontend/README.md`](frontend/README.md) para comandos, versiones, arquitectura y decisión del bundler.
 - Backend: Python, FastAPI, Pydantic y REST.
 - Datos: MongoDB; GridFS como opción inicial local para imágenes, pendiente de validación en etapa backend.
 
-La aplicación actual contiene solo una landing provisional de marca. No hay catálogo, carrito, pedidos, autenticación, API ni conexión de base de datos.
+La aplicación actual contiene una landing comercial responsive de marca. Sus categorías, canales de contacto y datos de negocio siguen pendientes de confirmación. No hay catálogo funcional, carrito, pedidos, autenticación, API ni conexión de base de datos.
 
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
 backend/        reservado para etapa futura
-frontend/       Next.js + Tailwind/PostCSS (Etapa 2)
+frontend/       Next.js + Tailwind/PostCSS (Etapas 2 y 3A)
 docs/           documentación auxiliar y activos oficiales
 memory-bank/    contexto, arquitectura, decisiones y progreso
 specs/          requisitos y contratos conceptuales
@@ -30,7 +30,8 @@ AGENTS.md       instrucciones generales para agentes
 1. Inicialización y documentación — **completada**.
 1B. Actualización de arquitectura y usuarios — **completada**.
 2. Frontend base Next.js y Tailwind — **completada**.
-3. Landing y catálogo.
+3A. Landing comercial — **implementada**.
+3B. Catálogo funcional — pendiente de productos y categorías confirmados.
 4. Carrito y personalización.
 5. Backend FastAPI y MongoDB.
 6. Persistencia de pedidos e imágenes.

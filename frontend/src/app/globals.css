@@ -3,6 +3,7 @@
 @theme inline {
   --color-brand-pink: #f7cde2;
   --color-brand-rose: #f9b3b1;
+  --color-brand-rose-700: #8a4e5c;
   --color-brand-deep-rose: #e69594;
   --color-brand-cream: #fef4f1;
   --color-brand-ink: #6d4051;
@@ -23,8 +24,8 @@ body {
   min-width: 320px;
   color: var(--foreground);
   background:
-    radial-gradient(ellipse at 12% 16%, rgb(247 205 226 / 0.48), transparent 38%),
-    var(--background);
+    radial-gradient(ellipse at 12% 16%, rgb(247 205 226 / 0.4), transparent 38%),
+    linear-gradient(180deg, #fef4f1 0%, #fffaf8 42%, #fef4f1 100%);
   font-family: Arial, Helvetica, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -32,4 +33,210 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+}
+
+body,
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  color: #6d4051;
+  background: #f7cde2;
+}
+
+:focus-visible {
+  outline: 2px solid #6d4051;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.page-shell {
+  width: min(100% - 2rem, 76rem);
+  margin-inline: auto;
+}
+
+.section-spacing {
+  padding-block: clamp(4.5rem, 9vw, 7.5rem);
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: #8a4e5c;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.eyebrow::before {
+  width: 1.65rem;
+  height: 1px;
+  flex: none;
+  background: currentcolor;
+  content: "";
+}
+
+.section-title {
+  max-width: 48rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.1rem, 5vw, 3.6rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  color: #6d4051;
+}
+
+.section-copy {
+  max-width: 42rem;
+  color: rgb(109 64 81 / 0.82);
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+.button-primary,
+.button-secondary {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  border-radius: 9999px;
+  padding: 0.85rem 1.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.button-primary {
+  color: #fffaf8;
+  background: #6d4051;
+  box-shadow: 0 10px 25px rgb(109 64 81 / 0.16);
+}
+
+.button-primary:hover {
+  transform: translateY(-2px);
+  background: #573141;
+  box-shadow: 0 14px 30px rgb(109 64 81 / 0.2);
+}
+
+.button-secondary {
+  border: 1px solid rgb(109 64 81 / 0.2);
+  color: #6d4051;
+  background: rgb(255 255 255 / 0.72);
+}
+
+.button-secondary:hover {
+  transform: translateY(-2px);
+  background: white;
+}
+
+.nav-link,
+.mobile-nav-link {
+  color: #6d4051;
+  font-size: 0.83rem;
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.nav-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  border-radius: 0.5rem;
+}
+
+.nav-link:hover,
+.mobile-nav-link:hover {
+  color: #8a4e5c;
+}
+
+.mobile-nav-link {
+  display: block;
+  border-radius: 0.9rem;
+  padding: 0.8rem 0.9rem;
+}
+
+.mobile-nav-link:hover {
+  background: #fef4f1;
+}
+
+.menu-toggle {
+  display: grid;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  place-items: center;
+  border: 1px solid rgb(109 64 81 / 0.16);
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.7);
+}
+
+.menu-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.menu-toggle:focus-visible,
+.menu-toggle:focus-visible span span {
+  outline: 2px solid #6d4051;
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 50;
+  top: 0.5rem;
+  left: 0.5rem;
+  transform: translateY(-150%);
+  border-radius: 9999px;
+  padding: 0.75rem 1rem;
+  color: white;
+  background: #6d4051;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  border-radius: 0.5rem;
+  color: #8a4e5c;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.text-link:hover {
+  color: #6d4051;
 }

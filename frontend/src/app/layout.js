@@ -1,9 +1,9 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Pin Cakes | Cakes & Desserts",
+  title: "Pin Cakes | Repostería para celebrar a tu manera",
   description:
-    "Pin Cakes: un espacio de cakes y postres que pronto estará listo para ti.",
+    "Conoce Pin Cakes, un emprendimiento de repostería que prepara un espacio para descubrir opciones dulces y personalizadas.",
   robots: {
     index: false,
     follow: false,

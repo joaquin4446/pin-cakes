@@ -31,6 +31,17 @@
 | Landing inicial no indexable (`robots: noindex, nofollow`) | Página únicamente provisional, no contenido comercial completo. Revisar al lanzar páginas públicas aprobadas. |
 | Logo preservado byte por byte en `frontend/public/brand/` | SHA-256 coincide con el activo oficial en `docs/assets/logo/`. |
 
+## Decisiones de implementación — Etapa 3A
+
+| Decisión | Motivo / condición |
+|---|---|
+| Landing compuesta por Server Components reutilizables en `src/components/` | Contenido estático sin estado de cliente; evita enviar JavaScript innecesario. |
+| Menú móvil nativo con `<details>/<summary>` | Revela navegación con semántica/teclado nativos y no requiere hook ni `use client`. |
+| Tres espacios de categoría etiquetados como próximamente, sin asignar nombres comerciales | No existen categorías confirmadas en especificaciones; placeholders visuales fáciles de reemplazar por datos aprobados. |
+| CTA y contacto limitados a navegación por anchors y aviso de datos pendientes | No hay canales ni rutas comerciales confirmados; no inventar enlaces ni simular envío. |
+| Se conserva `noindex, nofollow` | Contenido de negocio y condiciones de lanzamiento aún en desarrollo; no hay dominio confirmado. |
+| El recorrido de solicitud es informativo e indica que el sistema futuro aún no recibe ni guarda pedidos | Evita falsa expectativa de persistencia sin backend. |
+
 ## Decisiones pendientes
 - Pedido de invitado frente a requisito de cuenta.
 - Método exacto de sesión, dominios, proxy y despliegue; estrategia CSRF/CORS.
