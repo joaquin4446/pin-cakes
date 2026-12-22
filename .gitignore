@@ -31,6 +31,8 @@ dump/
 *.sqlite3
 mongodb-data/
 data/
+!frontend/src/data/
+!frontend/src/data/**
 
 # Private customer uploads and order data (never commit)
 private-uploads/
