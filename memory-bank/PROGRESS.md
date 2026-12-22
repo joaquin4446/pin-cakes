@@ -9,7 +9,7 @@
 - Navegador comprobó ambos escenarios: con FastAPI apagada, `/productos` muestra error de conexión y 0 productos, sin fallback al fixture; al iniciar FastAPI, la misma ruta renderiza los 7 productos y sus estados desde la API.
 - Documentación de frontend/backend, especificaciones y Memory Bank actualizados. Adaptador cubierto para normalización, endpoints/query, `no-store`, errores HTTP 404/503, conexión, JSON y estructura inválidos.
 - Validación final: 29 pruebas frontend y 38 backend aprobadas; ESLint y Ruff sin errores; build de producción Next.js exitoso; `git diff --check` limpio.
-- Commit local creado en `main`; verificar push antes de cerrar la etapa.
+- Commit de integración 5C publicado en `main`; se registra el cierre y no se inicia una etapa posterior.
 - No se incluyen pedidos, autenticación, pagos, administración, storage ni imágenes.
 
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
