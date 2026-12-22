@@ -1,33 +1,43 @@
 # Frontend Spec
 
-## Stack y restricciones
-JavaScript, React, Next.js App Router y JSX; componentes reutilizables, diseño responsive, SEO y metadatos. Tailwind CSS exclusivamente por Play CDN durante la fase de práctica, URL actual indicada por la documentación oficial: `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4`. Es herramienta de desarrollo y no está prevista para producción. No instalar/configurar en Etapa 1.
+## Stack y estilos
+Frontend previsto: JavaScript, React, Next.js App Router y JSX; diseño responsive, SEO y metadatos en español. Tailwind CSS se instalará localmente mediante npm y se configurará con PostCSS, preparado para builds de producción; no usar Play CDN, CDN externo ni script de navegador.
 
-## Rutas conceptuales (no implementadas)
-- `/`: landing y navegación principal.
-- `/catalogo`: listado, filtros, búsqueda y orden.
-- `/catalogo/[slug]`: ficha opcional por producto, sujeto a decisión de alcance.
-- `/carrito`: resumen y edición de selección.
-- `/pedido`: captura y confirmación de solicitud (puede ser un flujo dentro de carrito; decidir antes de construir).
-- Futuro `/admin/...`: reservado, protegido, fuera del MVP inicial.
+En el scaffold futuro, verificar versiones estables compatibles de Next.js, `tailwindcss`, `@tailwindcss/postcss` y `postcss` en sus fuentes oficiales antes de instalarlas. Configuración conceptual: plugin `@tailwindcss/postcss` en `postcss.config.mjs`; `@import "tailwindcss";` en `app/globals.css`; importación de `./globals.css` desde el layout raíz App Router. Mantener hoja global para Tailwind y reglas realmente globales. No instalar ahora.
 
-Los slugs son conceptuales; acordar nombres finales y URL pública antes de publicar.
+Referencias oficiales consultadas para el diseño: [guía Tailwind + Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs) y [CSS en Next.js App Router](https://nextjs.org/docs/app/getting-started/css). La documentación Tailwind consultada muestra v4.3; no se fija versión de paquetes en Etapa 1B. Confirmar versiones estables compatibles entre sí y el bundler de Next.js seleccionado antes del scaffold, ya que la guía Next documenta distintas integraciones según bundler.
 
-## Presentación y estado
-Componentes sugeridos cuando se implemente: `SiteHeader`, `SiteFooter`, `Hero`, `CategoryList`, `ProductCard`, `ProductGrid`, controles de filtro/orden/búsqueda, resumen de carrito y formulario. Son conceptos, no archivos que deban crearse ahora. Lógica de carrito aislada de la presentación; almacenamiento local solo si se decide y nunca como fuente persistente de pedidos. Cliente HTTP centralizado contra API configurada por entorno, con estados de carga, vacío y error; no exponer secretos en cliente.
+## Rutas conceptuales (no crear carpetas de páginas todavía)
+Rutas públicas:
+- `/` landing.
+- `/productos` catálogo.
+- `/productos/[slug]` detalle.
+- `/nosotros`, `/contacto`, `/carrito`.
 
-## Identidad visual
-Logo oficial preservado en `docs/assets/logo/pincakes-logo.png` (ver `docs/ASSETS.md`); no modificarlo. Paleta propuesta inicial, revisable: rosa base `#F7CDE2`, rosa pastel `#F9B3B1`, rosa intenso `#E69594`, crema `#FEF4F1`, texto oscuro `#6D4051`. Verificar contraste de cada combinación antes de uso.
+Autenticación:
+- `/registro`, `/iniciar-sesion`, `/recuperar-contrasena`.
 
-## SEO, idioma y accesibilidad
-Metadata Next.js con títulos/descripciones por página, Open Graph sin URL canónica hasta confirmar dominio, `lang="es"`, favicon derivado solo con permiso del logo, rutas legibles y sitemap/robots cuando exista dominio y contenido público definido. Semántica HTML, jerarquía de encabezados, alt útil para imágenes, controles etiquetados, foco visible, teclado completo, estados comunicados y contraste suficiente.
+Cliente autenticado:
+- `/mi-cuenta`, `/mi-cuenta/perfil`, `/mi-cuenta/pedidos`, `/mi-cuenta/pedidos/[id]`.
 
-## Criterios de aceptación
-- Presentación coherente con logo oficial aportado y colores aprobados, sin inventar activos comerciales.
-- Vistas adaptables a móvil/escritorio y controles operables con teclado.
-- Catálogo refleja únicamente datos confirmados y distingue precio fijo/cotización/disponibilidad.
-- Metadata en español por página, sin dominio inventado; contenido público indexable decidido conscientemente.
-- Manejo visible de errores de API; éxito de pedido solo después de confirmación persistente del backend.
+Empleado:
+- `/empleado`, `/empleado/pedidos`, `/empleado/pedidos/[id]`.
 
-## Pendiente
-Confirmar textos, logo, contenido y dominio; estrategia de estado/carrito; rutas finales; idiomas adicionales; política indexación de catálogo; canal de contacto; objetivos de accesibilidad; variantes de Tailwind para producción.
+Administrador:
+- `/admin`, `/admin/pedidos`, `/admin/productos`, `/admin/usuarios`.
+
+La organización física posterior puede usar route groups de Next.js App Router (por ejemplo, grupos públicos y protegidos sin afectar URL) cuando el scaffold sea autorizado. Guards de UI y redirects mejoran experiencia; backend decide permisos. Las rutas protegidas requieren contexto autenticado y comprobación del rol, y cada recurso vuelve a verificarse en API.
+
+## Identidad visual y tokens
+El logo original está preservado en `docs/assets/logo/pincakes-logo.png` y es referencia visual, sin edición. La paleta provisional documentada (rosa base `#F7CDE2`, rosa pastel `#F9B3B1`, rosa intenso `#E69594`, crema `#FEF4F1`, texto `#6D4051`) debe contrastarse con el logo y aprobarse; no afirmar que se extrajo automáticamente del archivo. En la futura hoja global se definirán variables CSS/tokens semánticos (por ejemplo, fondo, superficie, texto, marca, acento, borde, foco y estados) para que los componentes no codifiquen colores dispersos. Verificar contraste WCAG aplicable.
+
+## Presentación, sesión y estado
+Componentes sugeridos: navegación pública, landing/catálogo, controles, resumen de carrito, formularios y áreas de cuenta/operación. Son conceptos, no archivos actuales. Un cliente HTTP centralizado usa URL pública no secreta configurada por entorno; secretos nunca llegan al navegador. No guardar tokens de sesión sensibles en `localStorage`. Para la arquitectura propuesta con cookie HttpOnly, la UI obtiene el usuario/sesión desde backend mediante flujo protegido; no decide autorización.
+
+Estados de carga, vacío, error y sesión expirada deben comunicarse. El carrito no es persistencia de pedidos. Mensajería inicial por solicitudes HTTP y actualización de pantalla, no chat en tiempo real. Las imágenes privadas solo se solicitan vía backend autorizado.
+
+## Accesibilidad y SEO
+Semántica HTML, `lang="es"`, etiquetas, jerarquía de encabezados, foco visible, teclado, contraste, alt útil, estados anunciables y responsive. Metadata por página; no inventar dominio/canonical, favicon derivado sin permiso ni contenido indexable privado. Paneles, perfiles, pedidos y recuperación no deben indexarse como contenido público.
+
+## Aceptación y pendientes
+Solo construir rutas/pantallas tras autorización. Antes de implementar confirmar contenido, políticas de indexación, dominio, tokens definitivos/contraste, flujo de sesión, comportamiento del carrito, accesibilidad y datos comerciales. No instalar dependencias en esta etapa documental.

@@ -1,34 +1,67 @@
 # Backend Spec
 
-## Stack y rol
-Python, FastAPI, Pydantic, API REST y MongoDB. Recibe consultas de catálogo y solicitudes, valida reglas y persiste pedidos; GridFS es la opción inicial para almacenar referencias fotográficas privadas durante desarrollo local. No hay conexión ni endpoints implementados.
+## Stack y responsabilidad
+Python, FastAPI, Pydantic, API REST y MongoDB. FastAPI es autoridad para identidad, permisos, reglas y pertenencia de recursos; Next.js no puede sustituir verificaciones del backend. No hay endpoints ni conexión implementados.
 
-## Routers conceptuales
-- `products`: listar/consultar productos públicos con filtros, búsqueda y orden permitidos.
-- `categories`: categorías activas.
-- `orders`: validar y recibir solicitud; devolver identificador y estado inicial solo cuando persistencia y archivos obligatorios estén resueltos.
-- Futuro `admin`: operaciones de pedido y catálogo protegidas por autenticación/autorización; no publicar antes de diseñar seguridad.
+## Arquitectura de autenticación propuesta (no implementada)
+- Preferir sesión del lado servidor representada por cookie `HttpOnly`; mantener credenciales/tokens fuera de `localStorage` y del JavaScript accesible a la página. Comparar opciones concretas en la fase backend.
+- Usar `Secure` en HTTPS; `SameSite=Lax` como punto de partida cuando sea compatible con topología de dominios; evaluar `Strict` o `None` según navegación/despliegue. `SameSite=None` exige `Secure`. Definir `Path`, expiración corta/razonable y rotación/revocación; nunca exponer cookie a logs.
+- Si cookie autentica solicitudes que cambian estado, definir defensa CSRF (token anti-CSRF y/o validación estricta de `Origin`/`Referer`, además de SameSite). CORS con orígenes explícitos y credenciales solo si la topología lo requiere.
+- Login/logout, expiración e invalidación de sesión se resuelven en backend; minimizar duración, limitar sesiones concurrentes según política y revocar al desactivar cuenta/cambiar credenciales.
+- Hash de contraseñas con Argon2id recomendado, sal gestionada por algoritmo, parámetros actuales calibrados al desplegar; nunca almacenar contraseña plana ni cifrado reversible. Política de contraseña y rehash pendientes.
+- Verificación de correo y restablecimiento con tokens aleatorios de un solo uso, almacenados de forma segura (hash del token), expiración y respuestas que no permitan enumerar cuentas. Enviar URL solo por canal aprobado; no registrar token.
+- Mitigar login repetido con rate limiting por cuenta/IP, retardo progresivo y monitoreo sin bloquear permanentemente a terceros; respuestas genéricas para credenciales inválidas.
+- Secretos independientes por ambiente mediante gestor/variables del entorno, nunca cliente ni repositorio; rotación y ausencia en logs.
+- RBAC con `CUSTOMER`, `EMPLOYEE`, `ADMIN`, combinado siempre con autorización contextual/propiedad/asignación. Verificar cuenta activa, permiso y pertenencia al recurso en cada petición. Un customer consulta por `customer_id` derivado de identidad autenticada, no por ID libre enviado por navegador. IDs no predecibles no sustituyen control de acceso.
+- Bootstrap inicial de ADMIN mediante procedimiento operativo protegido (p. ej. comando de una sola ejecución fuera del registro público y secreto suministrado de forma segura), sin cuenta/contraseña predeterminada pública; definir procedimiento exacto antes del despliegue.
 
-## Organización lógica mínima
-Routers HTTP → schemas Pydantic para validación/serialización → servicios de negocio para reglas de pedido y consistencia de archivos → repositorios/acceso a MongoDB. Un servicio de archivos encapsula GridFS y metadatos. Cliente API del frontend maneja transporte; no duplicar reglas de negocio en UI. Añadir capas solo si necesidades reales lo justifican.
+## Contratos REST conceptuales (sin implementar)
+Prefijo/versión y nombres definitivos se fijarán en scaffold. Cuerpos de request/response con Pydantic; nunca aceptar `role`, `customer_id`, `author_id` o permisos privilegiados del cliente como fuente de autoridad.
 
-## Archivos de referencia
-Aceptar JPG, PNG y WebP inicialmente; límites máximos de cantidad y tamaño configurables, aún por definir. Validar extensión declarada, MIME y firma/contenido real mediante decodificador seguro en servidor; no confiar en navegador, nombre ni `Content-Type`. Generar nombres internos aleatorios; guardar metadata mínima, asociar cada archivo al pedido. Privados por defecto, servir solo mediante autorización o flujo controlado. Aplicar límites de petición, timeouts y protección frente a archivos malformados; evaluar antivirus/reescritura de imagen según riesgo y recursos.
+### Auth/credenciales
+- `POST /auth/register`: crea solo CUSTOMER; nombre, apellido, email, password, confirm_password. 201; 409 correo duplicado (o política anti-enumeración pendiente); 422 validación.
+- `POST /auth/login`: establece cookie segura; 200 o error genérico 401. 429 por límite.
+- `POST /auth/logout`: revoca sesión y expira cookie; 204.
+- `GET /auth/me`: identidad propia mínima y rol; 200, 401 sin sesión.
+- `POST /auth/password/change`: usuario autenticado cambia su contraseña tras validación apropiada; invalidar otras sesiones según política.
+- `POST /auth/verify-email`, `POST /auth/password/forgot`, `POST /auth/password/reset`: solicitudes con tokens de un solo uso; respuestas anti-enumeración y 400/422 para token inválido/expirado según política.
 
-Escritura de archivos + pedido debe tener estrategia de consistencia: almacenar temporalmente, validar, persistir, asociar y confirmar; si falla, compensar eliminando objetos temporales y registrar resultado técnico sin contenido personal. Diseñar reconciliación de huérfanos como salvaguarda. Si falla persistencia/asociación obligatoria, devolver error y no confirmar éxito. Nunca registrar datos de contacto, contenido, nombre original sensible ni bytes del archivo.
+### Perfil
+- `GET /customers/me/profile`: perfil propio; 200.
+- `PATCH /customers/me/profile`: campos de perfil permitidos; 200, 401/403/422. El identificador del cliente se deriva de la sesión.
 
-## GridFS y alternativas
-GridFS divide archivos grandes en chunks dentro de MongoDB y permite conservar metadatos/ID referenciable; útil para desarrollo local integrado con pedido. No hace automáticamente públicos, seguros ni transaccionales los archivos. Revisar límites, backups, controles de acceso y capacidad. Producción: evaluar object storage privado (p. ej. almacenamiento compatible con S3 o servicio equivalente) con URLs firmadas de corta duración, o almacenamiento administrado de imágenes; decidir según despliegue, coste, privacidad, residencia, retención y backups. Nunca cambiar a URLs públicas por defecto.
+### Pedidos y mensajes
+- `POST /orders`: crea solicitud para usuario autenticado; 201 solo tras guardar solicitud y asociaciones obligatorias; 401/422/409 o 5xx seguro.
+- `GET /orders`: lista solo pedidos propios para CUSTOMER; filtros/paginación validados. Operaciones de empleado/admin con permisos usan vistas/rutas separadas o reglas explícitas.
+- `GET /orders/{order_id}`: cliente solo propio; empleado asignado/autorizado; ADMIN según política. 404 puede ocultar existencia ajena; no confiar en ID difícil de adivinar.
+- `GET /orders/{order_id}/history`: historial accesible solo tras autorizar pedido.
+- `POST /orders/{order_id}/confirmation`: CUSTOMER propietario confirma o responde a una solicitud pendiente; no inicia preparación automáticamente. EMPLOYEE/ADMIN autorizado ejecuta después la transición permitida a `IN_PREPARATION` y registra el actor/cambio.
+- `POST /orders/{order_id}/messages`: cliente escribe mensaje al pedido propio; empleado responde según permisos. `author_id/role` se asignan en servidor. 201/401/403/404/422.
+- `GET /orders/{order_id}/messages`: lista solo después de autorización contextual.
+- `PATCH /orders/{order_id}/messages/{message_id}/review`: empleado/admin autorizado marca revisado; idempotencia/actor/fecha en servidor.
+- Subidas/referencias siguen contrato controlado; archivo validado en servidor, privado y vinculado tras autorización. Descarga exige autorización en cada acceso.
 
-## Errores y privacidad
-Respuestas HTTP coherentes para validación, ausencia de recursos, conflictos y fallos temporales; detalle público mínimo y trazas internas sin PII/secrets. Limitar tamaño/cantidad, rate limiting según exposición, CORS por orígenes conocidos, configuración externa de secretos, controles de acceso, retención y eliminación de datos por definir. No aceptar administración anónima.
+### Operación de empleado
+- `GET /employee/orders`: pedidos asignados o explícitamente permitidos; paginación/filtros; 401/403.
+- `GET /employee/orders/{order_id}`: requiere permiso/asignación vigente.
+- `GET /employee/messages?review_status=PENDING`: mensajes pendientes en pedidos que el empleado puede consultar; autorización por pedido y filtro validado.
+- `PATCH /employee/orders/{order_id}/status`: transición permitida, nota opcional y control de versión/concurrencia; 409 transición/versión inválida; cada cambio escribe historial atómico o con estrategia de consistencia.
+- `POST /orders/{order_id}/assignments`: asignar empleado requiere ADMIN o permiso administrativo explícito; actor derivado de sesión.
 
-## Criterios de aceptación futuros
-- Pydantic rechaza entradas fuera del contrato; precios usan unidades menores enteras y moneda o decimal exacto, nunca float.
-- Operaciones de pedido devuelven ID y estado de recepción solo tras persistir datos y asociaciones exigidas.
-- Tipos/tamaño/firmas de imágenes se comprueban en servidor; nombres internos seguros, asociación verificable y acceso privado.
-- Fallos compensan archivos o quedan registrados para limpieza/reconciliación sin filtrar PII.
-- Pruebas cubren éxito, validación, fallos Mongo/GridFS y asociaciones.
+### Administración
+- `GET/POST/PATCH /admin/products`, `GET/POST/PATCH /admin/categories`: solo ADMIN o permisos delegados expresos; 401/403/404/409/422 según caso.
+- `GET /admin/users`, `POST /admin/users` (alta privilegiada protegida), `PATCH /admin/users/{id}` (activar/desactivar/cambio de rol controlado): prohibidos a registro público; 401/403/409/422.
+- `GET /admin/orders` y `GET /admin/orders/{id}`: supervisión autorizada con paginación y filtros.
+- Ningún endpoint se considera aprobado hasta precisar reglas, límites, esquema Pydantic, errores y pruebas.
 
-## Pendiente
-Versiones compatibles, entorno de despliegue, autenticación/roles, contratos HTTP detallados, moneda/precisión, campos de contacto y consentimiento, límites de upload, política de retención, copias de seguridad, proveedor productivo, CORS, rate limit, observabilidad y requisitos regulatorios.
+## Pedido, estado e integridad
+Vocabulario y transiciones están en `DATA_MODEL.md`. Estado actual no reemplaza historial. Mensaje no muta productos ni preparación. Una petición de cambio no autorizado devuelve error seguro; cada transición registra actor, fecha y nota permitida. Conciliar escrituras y concurrencia para que pedido e historial no diverjan.
+
+## Archivos privados y GridFS
+Aceptar inicialmente JPG/PNG/WebP, con cantidad/tamaño aún por fijar; validar bytes/firma/contenido real, límites, decodificación, MIME y extensión en servidor, nombres internos aleatorios. Guardar fuera del documento Order y asociar IDs persistentes. No devolver URL pública; servir por flujo autenticado/autorizado de vida corta si se define. Diseñar almacenamiento temporal, consistencia/compensación y limpieza de huérfanos. GridFS es opción inicial local sujeta a evaluación backend; en producción evaluar almacenamiento privado de objetos. No registrar nombre sensible, dirección, mensajes, bytes ni metadatos innecesarios.
+
+## Privacidad, auditoría y operación
+Mínimo privilegio, acceso por propietario/asignación, datos minimizados, límites/rate limits, CORS explícito, mensajes seguros, TLS en producción, backups con acceso restringido y retención/eliminación definida. Auditoría registra actor, acción, recurso, timestamp y resultado mínimo sin secretos ni contenido privado innecesario. No usar clientes/direcciones reales como fixtures. Configuración y secretos separados por desarrollo/producción. Consultar obligaciones de privacidad antes de producción.
+
+## Códigos HTTP y pruebas futuras
+Usar 200/201/204 para éxito; 400/401/403/404/409/422/429 y 5xx según semántica, sin exponer existencia sensible o stack traces. Probar RBAC y propiedad cross-user, sesión/CSRF/rate limits, cuentas desactivadas, cambios de rol, transiciones, expiración, archivos y fallos de persistencia. Contratos son conceptuales; no implementarlos en Etapa 1B.

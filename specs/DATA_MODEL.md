@@ -1,43 +1,90 @@
 # Contratos conceptuales de datos
 
-Estos contratos describen intención; no son schemas ejecutables ni migraciones. Identificadores y fechas se serializarán en la API de forma consistente (por acordar; ISO 8601 UTC recomendado).
+Estos contratos describen intención; no son modelos ejecutables ni migraciones. Usar identificadores persistentes consistentes entre MongoDB, FastAPI y Next.js: ObjectId interno de MongoDB representado en API como string hexadecimal validado (o UUID uniforme si se decide migrar antes del scaffold); fechas ISO 8601 UTC. No mezclar formas de ID. La estrategia final se confirma en backend.
 
-## Product
-- `id`: identificador persistente.
-- `name`, `description`: texto validado; contenido comercial confirmado.
-- `category_id`: referencia a Category.
-- `pricing`: unión discriminada: `{type: "fixed", amount_minor: integer, currency: ISO-4217}` o `{type: "quote"}`. En dinero, unidades menores enteras con moneda explícita; si se necesita fracción no representable por unidad menor, usar Decimal exacto con escala/reglas definidas. No usar float binario.
-- `image_refs`: lista de IDs/rutas de activos públicos autorizados, no contenido base64.
-- `availability`: estado controlado a definir.
-- `created_at`: fecha/hora.
-- `popularity`: opcional; solo valor o señal derivada de una métrica real documentada, con actualización/ventana definida. No asumir contador.
+## User
+- `id`: ID persistente.
+- `first_name`, `last_name`: datos de registro.
+- `email`: normalizado de manera consistente (trim y política de case-folding definida) e índice único.
+- `password_hash`: hash Argon2id; nunca contraseña ni confirmación en claro.
+- `role`: enum `CUSTOMER` / `EMPLOYEE` / `ADMIN`; no modificable por registro público.
+- `is_active`, `email_verified`: booleanos con política de uso pendiente.
+- `created_at`, `updated_at`.
 
-## Category
-- `id`, `name`, `slug` único, `active` booleano.
+## CustomerProfile
+- `user_id`: referencia única a `User` con rol CUSTOMER.
+- `phone`, `address`: opcionales, minimizados y editables por propietario.
+- `contact_preferences`: preferencias permitidas; esquema pendiente.
+- `updated_at`.
+
+Perfil puede vivir embebido en User si ciclo de vida y acceso son simples; mantener separado solo si minimiza acceso/cambios o mejora privacidad. Índice único por `user_id` si colección propia.
+
+## Product y Category
+Se conserva el contrato original: `Product` mantiene ID, nombre/descripción confirmados, `category_id`, pricing discriminado (importe en unidades menores con moneda ISO-4217 o cotización), `image_refs`, availability y timestamps; `Category` mantiene ID, nombre, slug único y active. Popularidad solo de métrica documentada. No usar float para dinero.
 
 ## Order
-- `id`: identificador público no secuencial/unguessable recomendado, distinto del ID interno si se requiere.
-- `created_at`.
-- `customer`: datos mínimos necesarios, campos por decidir (p. ej. nombre y un medio de contacto; confirmar minimización y privacidad). Sin datos de ejemplo reales.
-- `items[]`: `product_id`, referencia/nombre y precio acordado como snapshot cuando aplique, `quantity` entero positivo, `custom_options` validadas y comentario por producto opcional.
-- `special_comments`: comentario de pedido opcional.
-- `reference_image_ids[]`: identificadores persistentes de OrderReferenceImage.
-- `status`: estado inicial `received`; estados posteriores y transiciones pendientes.
-- `amounts`: opcional y explícito; totales/moneda solo si existe precio conocido y regla de cálculo; cotización no se convierte en total inventado. Sin pago electrónico en MVP.
-- `requested_delivery_at`: opcional, si corresponde; zona horaria y viabilidad se validan.
+- `id`: ID persistente, público no secuencial recomendado; no sustituye autorización.
+- `customer_id`: referencia obligatoria a `User` CUSTOMER para pedido con cuenta; la política de invitado frente a cuenta obligatoria está pendiente.
+- `order_items[]`: snapshots mínimos necesarios: `product_id` opcional para personalización libre, nombre/precio acordados cuando aplique, cantidad positiva, opciones y observación. No permitir que mensajes cambien productos/preparación confirmados.
+- `special_instructions`: texto validado, acceso privado.
+- `reference_images[]`: referencias/IDs de imágenes, no bytes ni base64 embebidos.
+- `current_status`: estado actual, no reemplaza historial.
+- `requested_delivery_date`: fecha solicitada, no promesa; zona horaria y validación pendiente.
+- `delivery_method`: enum conceptual `PICKUP`/`DELIVERY` u opciones aún por confirmar.
+- `created_at`, `updated_at`.
+- `amounts` opcional: unidades menores enteras y moneda o Decimal exacto bajo reglas aprobadas; cotización pendiente sin precio inventado; no pago electrónico.
+
+Datos necesarios al confirmar DELIVERY podrían incluir receptor, teléfono, dirección completa, referencias de llegada y ventana de entrega; definir mínimos, obligatoriedad, retención y consentimiento antes de implementar.
 
 ## OrderReferenceImage
-- `id`: ID del objeto GridFS o proveedor elegido.
-- `order_id`: asociación persistente.
-- `original_filename`: opcional, sanitizado y solo si se necesita; preferible conservar nombre visible mínimo y nunca usarlo como ruta.
-- `media_type`: tipo verificado (JPG/PNG/WebP).
-- `size_bytes`: entero comprobado.
-- `storage_ref`: referencia interna persistente, no URL pública.
-- `uploaded_at`.
-- No almacenar base64 ni bytes en el documento Order. Metadata no incluye contenido ni información personal innecesaria.
+Se conserva imagen como entidad/referencia separada: ID de objeto GridFS o almacenamiento futuro, `order_id`, tipo/bytes verificados, referencia interna, timestamp y metadata mínima. Archivos privados por defecto, con autorización al leer. GridFS se mantiene como opción local a validar; no almacenar contenido en Order ni versionar archivos reales de clientes.
 
-## Integridad y seguridad
-Validar referencias y cantidades; índice único para slug y claves de consulta justificadas. Crear/confirmar Order y asociar referencias como operación coordinada con compensación ante fallo. Archivos privados por defecto, cuota/límites configurables, acceso administrativo futuro autenticado y limpieza de huérfanos. Definir retención/eliminación y auditoría sin PII.
+## OrderStatusHistory
+- `id`, `order_id`.
+- `previous_status`, `new_status`.
+- `changed_by`: referencia User; actor derivado de sesión.
+- `changed_at`, `optional_note`.
+
+Cada cambio de estado añade una entrada; no sobrescribir el historial. Mantener consistencia entre actualización de Order e historial mediante transacción si disponible o estrategia segura de compensación/concurrencia.
+
+## OrderMessage
+- `id`, `order_id`.
+- `author_id`, `author_role`: identidad/rol establecidos por backend, no confiados del request.
+- `message`: texto privado validado.
+- `review_status`: enum conceptual `PENDING` / `REVIEWED`.
+- `reviewed_by`, `reviewed_at`: opcionales.
+- `created_at`.
+
+Los mensajes se consultan tras autorizar acceso al pedido. Respuestas son mensajes del empleado. Marcar revisado registra actor/fecha. Mensajes no alteran automáticamente pedido o estado.
+
+## EmployeeAssignment
+- `order_id`, `employee_id` (User EMPLOYEE), `assigned_by` (ADMIN/permiso autorizado), `assigned_at`.
+
+Guardar colección separada si hay reasignaciones, historial o consultas operativas; si solo existe asignación actual simple, un subdocumento embebido en Order podría bastar. Definir política de conservar historial de asignaciones.
+
+## Estados y transiciones iniciales propuestas
+Estados internos: `RECEIVED`, `UNDER_REVIEW`, `PENDING_CONFIRMATION`, `IN_PREPARATION`, `READY`, `DELIVERED`; alternativo `CANCELLED`. Textos UI: Recibido, En revisión, Pendiente de confirmación, En preparación, Listo, Entregado, Cancelado.
+
+Transiciones propuestas, sujetas a negocio:
+- `RECEIVED → UNDER_REVIEW`: EMPLOYEE asignado/autorizado o ADMIN.
+- `UNDER_REVIEW → PENDING_CONFIRMATION`: EMPLOYEE autorizado/ADMIN cuando falta aceptación, cotización o dato del cliente; debe comunicarse como solicitud pendiente, no cobro.
+- `PENDING_CONFIRMATION → IN_PREPARATION`: solo después de confirmación explícita requerida al cliente y revisión de datos; EMPLOYEE autorizado/ADMIN registra esa confirmación. La forma/canal queda pendiente.
+- `IN_PREPARATION → READY`: EMPLOYEE autorizado/ADMIN.
+- `READY → DELIVERED`: EMPLOYEE/ADMIN autorizado al completar entrega; cliente no se auto-confirma salvo decisión futura.
+- `RECEIVED`, `UNDER_REVIEW`, `PENDING_CONFIRMATION` → `CANCELLED`: EMPLOYEE/ADMIN con motivo y trazabilidad; cancelación posterior requiere autorización administrativa y política pendiente.
+- No reabrir ni retroceder estados por defecto; ADMIN puede corregir excepcionalmente con nota obligatoria e historial. Confirmar matriz detallada en etapa backend.
+
+Los estados no implementan procesos de cobro electrónico. Cada transición verifica actor, estado previo y concurrencia en servidor y genera OrderStatusHistory.
+
+## Relaciones e índices conceptuales
+- `User.email` único sobre forma normalizada.
+- `CustomerProfile.user_id` único si colección separada.
+- `Order(customer_id, created_at desc)` para historial propio; `Order(current_status, updated_at)` para colas autorizadas; `OrderStatusHistory(order_id, changed_at)`; `OrderMessage(order_id, created_at)` y opcional `review_status, created_at`; `EmployeeAssignment(employee_id, assigned_at)` y `order_id` según consultas. Evaluar índices compuestos y TTL solo tras definir consultas/retención.
+- Slug de Category/Product único si se requiere; IDs de archivo referenciados e indexados según lookup.
+- MongoDB no garantiza integridad referencial entre colecciones: validar existencia, rol, propiedad y asignación en servicio. Embebido vs colección se decide por patrón de lectura, crecimiento y auditoría, evitando duplicidad innecesaria.
+
+## Privacidad y límites
+Mínimo privilegio, consultas de cliente filtradas por identidad server-side, acceso a imágenes autenticado, controles de tamaño/tipo de archivo, hashes de contraseña no revelables y auditoría sin secretos, direcciones, mensajes ni bytes. Definir eliminación y retención limitada por clase de dato. Fixtures solo sintéticos, nunca datos de clientes reales.
 
 ## Pendientes
-Moneda, redondeo, campos exactos de contacto, snapshots de precio/impuestos/descuentos, opciones permitidas por producto, estados/transiciones, estrategia ID, índices, zona horaria, retención, método real de popularidad, límites de cargas y decisión GridFS vs. object storage productivo.
+ID final; invitado vs cuenta obligatoria; normalización/case de email; campos de dirección y preferencias; datos obligatorios de entrega; asignación actual vs historial; transiciones detalladas y confirmación; moneda/operación comercial; estado de revisión de mensajes; GridFS/storage productivo; índices finales; retención y eliminación de imágenes/datos.

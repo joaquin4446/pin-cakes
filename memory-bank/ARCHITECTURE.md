@@ -1,19 +1,21 @@
 # Arquitectura propuesta
 
 ```text
-Frontend Next.js (React/JSX)
-          | HTTP / JSON + uploads controlados
-          v
-Backend FastAPI (routers → schemas → servicios)
-          | repositorios/acceso a datos
-          v
-MongoDB (catálogo, categorías, pedidos, metadatos)
-          |
-          +-- GridFS (referencias privadas en desarrollo local)
+Público / paneles Next.js App Router (React/JSX, Tailwind local + PostCSS)
+                         | HTTP; sesión por cookie HttpOnly (propuesta)
+                         v
+FastAPI + Pydantic — identidad, RBAC y autorización contextual
+                         | repositorios/servicios
+                         v
+MongoDB — User, perfil, catálogo, pedidos, historial, mensajes, asignaciones
+                         |
+                         +-- GridFS local para imágenes (opción a validar)
 ```
 
-Next.js presenta landing, catálogo, carrito y solicitud; componentes reusables y lógica de carrito desacoplada de UI. Cliente API centralizado comunica con REST sin secretos en navegador. FastAPI valida contratos Pydantic; routers manejan HTTP, servicios aplican reglas de negocio y coordinan persistencia/archivos; capa de acceso a datos queda simple y no se añade si no aporta. Errores seguros y coherentes.
+El navegador muestra rutas públicas y vistas protegidas por rol, pero no otorga permisos. FastAPI es autoridad para sesión, identidad, rol, estado de cuenta, propiedad/asignación en cada acción y acceso a imágenes. Las cookies seguras requieren diseñar CSRF, SameSite, expiración, revocación y topología de despliegue. Los secretos permanecen en backend/entorno.
 
-GridFS almacena bytes por separado del documento de pedido, con IDs persistentes y metadata. Pedido se confirma solo si el pedido y las asociaciones requeridas quedan guardados; diseñar compensación y limpieza de huérfanos. Alternativa productiva pendiente: almacenamiento privado de objetos con URLs firmadas cortas o servicio administrado.
+Next.js: público, cuenta CUSTOMER, operación EMPLOYEE y administración ADMIN como grupos de rutas conceptuales (sin páginas creadas). Tailwind se instala localmente con npm y plugin PostCSS; la hoja global importa Tailwind y tokens CSS basados en el logo/paleta aprobada.
 
-Rutas y modelos conceptuales están en `specs/FRONTEND_SPEC.md`, `specs/BACKEND_SPEC.md` y `specs/DATA_MODEL.md`. Nada de esto está implementado. No hay autenticación/admin ni endpoint en esta etapa.
+FastAPI valida esquemas Pydantic, aplica reglas y coordina persistencia; separar routers, schemas, servicios y repositorios solo cuando resulte útil. MongoDB guarda usuarios, perfiles opcionalmente separables, productos, pedidos, mensajes, historial y asignaciones según consultas/retención. Order guarda estado actual y referencias, mientras OrderStatusHistory conserva cambios. Mensajes no mutan automáticamente pedidos.
+
+GridFS es alternativa inicial local para bytes de imágenes, pendiente de validación; acceso privado, autorización por pedido, validación y compensación. Para producción evaluar almacenamiento privado de objetos. No hay nada de lo anterior implementado.

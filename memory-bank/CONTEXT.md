@@ -1,16 +1,13 @@
 # Contexto
 
 ## Producto
-Pin Cakes — Cakes & Desserts es un proyecto personal de práctica para una aplicación de repostería: landing, catálogo, solicitudes personalizadas y persistencia. No se usa plantilla 4Geeks. La identidad se basa en el logo oficial del workspace, preservado sin modificar en `docs/assets/logo/pincakes-logo.png`; no crear sustituto.
+Pin Cakes — Cakes & Desserts es un proyecto personal de práctica para una experiencia de repostería con landing, catálogo, solicitudes personalizadas y seguimiento. No se usa plantilla 4Geeks. El logo original está preservado sin modificar en `docs/assets/logo/pincakes-logo.png`; no crear sustituto.
 
-## Usuario y negocio
-Visitantes consultan catálogo y solicitan productos; el negocio responderá solicitudes. No se han proporcionado productos, precios, clientes, testimonios, datos de contacto ni URL pública. No inventar ninguno.
-
-## Alcance
-MVP sin cobro electrónico; incluye landing, catálogo, carrito/solicitud y recepción identificable. Administración futura requiere autenticación obligatoria y está fuera de la implementación actual.
+## Usuarios y alcance
+Visitantes exploran contenido público; CUSTOMER registrado administra perfil y sus pedidos/mensajes; EMPLOYEE opera pedidos autorizados; ADMIN gestiona negocio y usuarios. Registro público es exclusivamente CUSTOMER. Cada permiso y acceso a recurso es validado por backend. MVP sin pagos online ni chat en tiempo real; mensajería HTTP simple.
 
 ## Stack aprobado
-Frontend: JavaScript/React/Next.js App Router/JSX, Tailwind Play CDN solo durante desarrollo. Backend: Python/FastAPI/Pydantic REST. Datos: MongoDB y posible GridFS local. Ninguna dependencia instalada ni servicio conectado en Etapa 1.
+Frontend: JavaScript, React, Next.js App Router, JSX, diseño responsive y Tailwind instalado localmente con npm/PostCSS (`tailwindcss`, `@tailwindcss/postcss`, `postcss`), nunca Play CDN. Backend: Python, FastAPI, Pydantic y REST. Persistencia prevista: MongoDB; GridFS es opción inicial para imágenes, sujeta a validación backend. Ninguna dependencia o servicio conectado en Etapa 1B.
 
-## Referencias
-Logo y activos: `docs/ASSETS.md`. Requisitos: `specs/`. Instrucciones: `AGENTS.md`.
+## Reglas de trabajo
+No inventar productos, precios, clientes, testimonios, contactos ni URL. Distinguir decisiones aprobadas y pendientes en `DECISIONS.md`. La Etapa 1B es exclusivamente documental; no crear pantallas, endpoints, modelos ejecutables, base de datos o autenticación real.

@@ -1,18 +1,36 @@
 # Registro de decisiones
 
-## Aprobadas
+## Aprobadas en Etapa 1 / 1B
 
-| Decisión | Razón |
+| Decisión | Motivo / condición |
 |---|---|
-| Proyecto desde cero, sin plantilla 4Geeks | Alcance didáctico y control de arquitectura. |
-| Frontend Next.js App Router, React, JavaScript y JSX | Stack obligatorio del proyecto; routing y metadata integrados. |
-| Tailwind Play CDN durante práctica solamente | Restricción solicitada; la documentación oficial dice que el CDN es solo para desarrollo, no producción. No se instala ahora. |
-| FastAPI + Pydantic + REST y MongoDB | Stack inicial obligatorio; validar contratos y persistir catálogo/pedidos. |
-| Evaluar GridFS para referencias locales, con almacenamiento separado | Referenciar archivos por ID en vez de incrustar Base64; revisar alternativas para producción. |
-| Montos como unidades menores enteras con moneda o Decimal exacto | Evitar errores de coma flotante; especificar moneda/reglas antes de implementación. |
-| Imágenes de clientes privadas por defecto; no versionarlas | Reducir exposición de información personal. |
-| MVP sin pago electrónico; admin futura protegida | Limitar alcance y requerir autenticación antes de funciones administrativas. |
-| Paleta propuesta, no definitiva | Mantener dirección visual sin limitar revisiones basadas en logo. |
+| Proyecto desde cero; sin plantilla 4Geeks | Alcance didáctico. |
+| Frontend JavaScript, React, Next.js App Router y JSX | Stack aprobado. |
+| Tailwind CSS local con npm y PostCSS (`tailwindcss`, `@tailwindcss/postcss`, `postcss`) | Preparado para producción; no CDN. Revisar versiones estables compatibles antes de scaffold. |
+| Tres roles: CUSTOMER, EMPLOYEE y ADMIN | Diferenciar atención cliente, operación y administración; backend valida permisos. |
+| Registro público exclusivo CUSTOMER | Roles privilegiados solo por procedimiento protegido. |
+| Datos personales ampliables después desde el perfil | Registro inicial mínimo; teléfono, dirección y preferencias opcionales inicialmente. |
+| Historial independiente de estados del pedido | Estado actual no sustituye trazabilidad. |
+| Mensajes asociados a pedidos | Cliente/empleado se comunican mediante HTTP; no chat en tiempo real MVP. |
+| Paneles protegidos por rol | UI diferenciada, con autorización real obligatoria server-side. |
+| Backend responsable de identidad, autorización y propiedad | Ocultar controles en frontend no es seguridad; validar cada operación. |
+| Python, FastAPI, Pydantic y REST | Stack backend aprobado. |
+| MongoDB previsto | Persistencia del dominio; sin conexión todavía. |
+| GridFS como opción inicial local para imágenes, pendiente de validar en fase backend | No equivale a decisión productiva; mantener archivos privados. |
+| MVP sin pagos online | Cotizaciones no implican proceso de cobro. |
+| Dinero en unidad menor entera + moneda o Decimal exacto | Evitar floats. |
+| Logo preservado; paleta actual es propuesta basada en referencia de marca | Contraste y tokens requieren validación visual. |
 
-## Pendientes de aprobación
-Logo/ruta final; contenido de marca, catálogo, precios y operación; dominio; moneda/impuestos; campos mínimos de contacto; política de fotos, retención y consentimiento; límites de upload; popularidad verificable; rutas exactas; persistencia de carrito; estados y auth/roles admin; almacenamiento productivo, despliegue, backups, seguridad operacional y obligaciones legales.
+## Decisiones pendientes
+- Pedido de invitado frente a requisito de cuenta.
+- Método exacto de sesión, dominios, proxy y despliegue; estrategia CSRF/CORS.
+- Método de confirmación del cliente para iniciar preparación y política de sesiones/revocación.
+- Reglas detalladas de cotización, confirmación y cancelación.
+- Datos obligatorios para entrega a domicilio y política de minimización.
+- Política/plazos de verificación de correo y recuperación de cuenta.
+- Política de retención y eliminación de imágenes, perfiles y pedidos.
+- Proveedor futuro de notificaciones (correo/WhatsApp); notificaciones no se automatizan en MVP.
+- Proceso operacional exacto para alta segura del primer ADMIN y gestión de permisos delegados.
+- Identificador final, normalización de correo, estados/transiciones definitivos, asignación/historial y esquema de índices.
+- Límites de archivos, almacenamiento productivo, backups y obligaciones de privacidad.
+- Contenido comercial, catálogo, moneda, dominio y canales de contacto.
