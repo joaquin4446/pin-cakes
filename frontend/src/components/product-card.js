@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const availabilityLabels = {
   available: "Disponible · demostración",
   unavailable: "No disponible · demostración",
@@ -39,7 +41,9 @@ export default function ProductCard({ product, categoryName }) {
           {categoryName}
         </p>
         <h2 className="mt-2 font-serif text-xl font-semibold leading-snug text-brand-ink">
-          {product.name}
+          <Link className="rounded-sm underline decoration-transparent underline-offset-4 transition-colors hover:text-brand-rose-700 hover:decoration-current focus-visible:outline-2 focus-visible:outline-brand-ink" href={`/productos/${product.slug}`}>
+            {product.name}
+          </Link>
         </h2>
         <p className="mt-3 flex-1 text-sm leading-6 text-brand-ink/75">
           {product.description}

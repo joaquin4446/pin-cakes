@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { demoCategories, demoProducts } from "../data/demo-catalog.js";
-import { filterAndSortProducts, resolveCatalogState } from "./catalog.js";
+import { filterAndSortProducts, getProductBySlug, resolveCatalogState } from "./catalog.js";
 
 const run = (options = {}) => filterAndSortProducts(demoProducts, options);
 
@@ -12,6 +12,13 @@ const run = (options = {}) => filterAndSortProducts(demoProducts, options);
   await t.test("una categoría válida sin productos queda vacía", () => {
     assert.deepEqual(run({ category: "missing-category" }), []);
   });
+});
+
+test("busca un producto por slug exacto y devuelve null si no existe", () => {
+  assert.equal(getProductBySlug(demoProducts, "torta-cacao-demo"), demoProducts[0]);
+  assert.equal(getProductBySlug(demoProducts, "TORTA-CACAO-DEMO"), null);
+  assert.equal(getProductBySlug(demoProducts, "missing"), null);
+  assert.equal(getProductBySlug(demoProducts, ""), null);
 });
 
 test("filtra categorías por identificador estable", () => {

@@ -1,6 +1,6 @@
 # Pin Cakes — Frontend
 
-Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive y la ruta `/productos`, un catálogo demo interactivo con filtros en frontend. Los datos, precios y disponibilidad son ficticios y se muestran con avisos claros. No hay catálogo comercial real, carrito, pedidos, autenticación ni backend.
+Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, la ruta `/productos` (catálogo demo con filtros) y `/productos/[slug]` (ficha demo con personalización temporal). Los datos, precios y disponibilidad son ficticios y se muestran con avisos claros. No hay catálogo comercial real, carrito funcional, pedidos, autenticación ni backend.
 
 ## Requisitos
 
@@ -37,10 +37,13 @@ npm audit
 - Next.js 16 usa Turbopack por defecto. Su documentación recomienda el loader `@tailwindcss/turbopack` para esa integración y reserva `@tailwindcss/postcss` para Webpack/Rspack. Para respetar la decisión aprobada de PostCSS local, `dev` y `build` fijan Webpack (`--webpack`).
 - `postcss.config.mjs` registra el plugin; `src/app/globals.css` importa Tailwind y declara tokens provisionales de marca.
 - `src/app/layout.js` define idioma español, título/descripción y mantiene `noindex` durante el desarrollo.
-- `src/app/productos/page.js` renderiza server-side el catálogo y sus metadatos noindex. `src/components/catalog-controls.js` es el componente cliente mínimo que sincroniza filtros con `searchParams`; usa estado/transición del router de App Router, no una librería global.
+- `src/app/productos/page.js` renderiza server-side el catálogo y sus metadatos noindex. `src/app/productos/[slug]/page.js` resuelve ficha y metadatos en servidor mediante el slug del catálogo; los slugs inválidos muestran 404. `src/components/catalog-controls.js` es el componente cliente mínimo que sincroniza filtros con `searchParams`; usa estado/transición del router de App Router, no una librería global.
 - `src/data/demo-catalog.js` contiene categorías/productos sintéticos compatibles conceptualmente con `Product`/`Category` de `specs/DATA_MODEL.md`; no representan ofertas reales. Las imágenes son placeholders CSS neutros.
 - `src/lib/catalog.js` contiene la lógica pura reutilizable: normaliza mayúsculas, tildes y espacios, filtra por categoría y texto, y ordena por popularidad de demo, precio numérico (sin precio al final) o timestamp demo. Desempata por ID y copia antes de ordenar.
-- `src/components/product-card.js` renderiza datos de demo y etiqueta categoría, precio y disponibilidad como demostrativos; el nombre enlaza a un detalle explícitamente próximo/no disponible, sin carrito ni compra.
+- `src/components/product-card.js` renderiza datos de demo y etiqueta categoría, precio y disponibilidad como demostrativos; el nombre enlaza por teclado y puntero al detalle correspondiente.
+- `src/components/product-customization-form.js` mantiene en estado local React una selección conceptual con `productId`, `quantity`, `specialInstructions` y `referenceFiles`. La cantidad va de 1 a 20; las indicaciones tienen límite visible de 500 caracteres. No hay acción de agregar ni estado global/persistente.
+- `src/components/reference-image-picker.js` admite JPG/PNG/WebP, máximo 3 archivos de hasta 5 MiB cada uno. Las previsualizaciones usan `URL.createObjectURL` y sus URLs se revocan al eliminar o desmontar. No se usa `localStorage`, Base64, carpeta `public/` ni solicitudes de carga.
+- Todas las fichas y sus metadatos mantienen `noindex, nofollow`; muestran que el catálogo y precios son demostrativos y que imágenes/observaciones todavía no se guardan ni envían.
 - Compartición URL: `?categoria=<id>&buscar=<texto>&orden=<opción>`; categorías también aceptan slug en URL. Valores inválidos vuelven a todos/popularidad. Los valores predeterminados se omiten al escribir URL.
 - `npm test` ejecuta las pruebas unitarias con `node --test`, sin dependencia adicional.
 - `src/app/page.js` compone header, secciones y footer desde `src/components/`.
@@ -58,6 +61,6 @@ Categorías y catálogo, textos definitivos de marca e historia, equipo, product
 
 ## Estado de etapa y comprobaciones
 
-Etapas 3A y 3B implementan landing y catálogo demo exclusivamente frontend. Los nombres, importes, popularidad, fechas, categorías y disponibilidad del catálogo son sintéticos y no ofertas; el aviso está destacado. Para sustituirlos por datos reales, confirmar el catálogo y luego usar un contrato/API validado en una etapa posterior; no se conectó servicio externo. El frontend todavía no guarda pedidos. Carrito, pedidos, autenticación y backend siguen fuera de alcance.
+Etapas 3A, 3B y 4A implementan landing, catálogo demo y fichas con personalización temporal exclusivamente frontend. Los nombres, importes, popularidad, fechas, categorías y disponibilidad son sintéticos y no ofertas; hay avisos visibles. Para sustituirlos por datos reales, confirmar catálogo y luego usar un contrato/API validado en etapa posterior; no se conectó servicio externo. El frontend todavía no guarda pedidos ni selección de personalización. Carrito funcional, pedidos, autenticación y backend siguen fuera de alcance.
 
 Versiones/opciones contrastadas con [requisitos de Next.js](https://nextjs.org/docs/app/getting-started/installation), [CLI create-next-app](https://nextjs.org/docs/app/api-reference/cli/create-next-app), [integración Tailwind + Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs) y [CSS en App Router](https://nextjs.org/docs/app/getting-started/css). `package-lock.json` permite instalaciones reproducibles.

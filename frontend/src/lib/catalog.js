@@ -58,6 +58,11 @@ export function filterAndSortProducts(products, { category = "all", search = "",
   return filtered.toSorted(comparators[selectedSort]);
 }
 
+export function getProductBySlug(products, slug) {
+  if (typeof slug !== "string" || !slug.trim()) return null;
+  return products.find((product) => product.slug === slug) ?? null;
+}
+
 export function resolveCatalogState(searchParams, categories) {
   const get = (key) => searchParams.get(key) ?? "";
   const categoryValue = get("categoria");

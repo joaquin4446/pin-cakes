@@ -13,7 +13,7 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 - Backend: Python, FastAPI, Pydantic y REST.
 - Datos: MongoDB; GridFS como opción inicial local para imágenes, pendiente de validación en etapa backend.
 
-La aplicación actual contiene una landing comercial responsive y un catálogo frontend de demostración. El catálogo usa datos sintéticos (incluidos importes ficticios), con aviso visible de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. No hay detalle funcional, carrito, pedidos, autenticación, API ni conexión de base de datos.
+La aplicación actual contiene una landing responsive, un catálogo de demostración y fichas frontend por slug. Las fichas permiten probar cantidad, indicaciones y referencias de imagen únicamente en memoria local: no se guardan ni se envían. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. No hay carrito funcional, pedidos, autenticación, API ni conexión de base de datos.
 
 ## Organización
 ```text
@@ -31,8 +31,9 @@ AGENTS.md       instrucciones generales para agentes
 1B. Actualización de arquitectura y usuarios — **completada**.
 2. Frontend base Next.js y Tailwind — **completada**.
 3A. Landing comercial — **implementada**.
-3B. Catálogo frontend demostrativo con búsqueda, categorías y orden — **implementado**; datos reales y detalle pendientes.
-4. Carrito y personalización.
+3B. Catálogo frontend demostrativo con búsqueda, categorías y orden — **implementado**.
+4A. Detalle de producto y personalización inicial local — **implementada; validación final pendiente**.
+4. Carrito y personalización persistente — **pendiente; no autorizado en esta etapa**.
 5. Backend FastAPI y MongoDB.
 6. Persistencia de pedidos e imágenes.
 7. Autenticación, registro y perfiles.

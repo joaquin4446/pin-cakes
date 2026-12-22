@@ -1,7 +1,7 @@
 # Progreso
 
-## Etapa actual: 3B — catálogo demostrativo
-Estado: implementación frontend finalizada y validada; publicación pendiente de commit/push. Al iniciar, rama `main` limpia; SHA local y remoto `28617571b02ba2b97cc64677674b99fd0f048751`, repositorio `joaquin4446/pin-cakes`.
+## Etapa actual: 4A — detalle y personalización inicial
+Estado: implementación de Etapa 4A y matriz funcional verificadas; pendiente revisión final, commit y push. Antes de iniciar la función se corrigió/publicó la omisión del catálogo demo con `ce5032d6a97595e33b2ca1ebd999ab0c94e20078` (`fix: track Pin Cakes demo product catalog`); `frontend/src/data/demo-catalog.js` ya está versionado.
 
 ## Etapas completadas
 - Etapa 1 — inicialización y documentación: commit `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`.
@@ -36,6 +36,11 @@ Estado: implementación frontend finalizada y validada; publicación pendiente d
 - Búsqueda con debounce y controls sincronizados con URL; cambiar categoría/orden conserva la búsqueda ingresada.
 - Pruebas `node --test`: 11 tests pasaron (filtros, búsqueda, tildes, órdenes, precio ausente, combinación, no mutación y URL inválida).
 
+## Alcance en implementación de Etapa 4A
+- Ficha `/productos/[slug]` resuelta desde el dataset demo existente; `notFound()` para slugs inválidos y metadata dinámica noindex.
+- Personalización conceptual solamente local: cantidad 1–20, texto hasta 500 caracteres y hasta 3 imágenes JPG/PNG/WebP de 5 MiB cada una. URLs de preview con `URL.createObjectURL`, limpieza al eliminar/desmontar y sin envío/persistencia.
+- No agregar carrito, pedidos, autenticación, endpoints o backend en 4A. No se agregó botón/acción de compra.
+
 ## Validaciones de Etapa 2
 - `npm run lint` (en `frontend/`): completado, sin errores ni warnings.
 - `npm run build` (Webpack): completado; `/` y `/_not-found` se prerenderizan estáticamente.
@@ -59,5 +64,15 @@ Estado: implementación frontend finalizada y validada; publicación pendiente d
 - `npm --prefix frontend audit`: 0 vulnerabilidades.
 - Navegador en `/productos` a 390/768/1440 px: sin overflow; siete tarjetas iniciales; búsqueda sin resultados; combinación búsqueda/categoría/orden, URL compartible y estado restaurado tras recarga. CTA de landing navega a `/productos`; sin errores de página/consola.
 - Precios mostrados desde enteros en centavos; la tarjeta convierte a unidades principales antes de formatear. Metadata `noindex, nofollow`; aviso de datos sintéticos y ausencia de pedidos visible.
-- Pendiente: crear el commit autorizado `feat: implement Pin Cakes product catalog and filters`, hacer push normal y confirmar igualdad del SHA.
-- El catálogo sigue siendo demostrativo: faltan confirmar productos/precios/fotos/disponibilidad; no implementar detalle de producto, carrito, pedidos, autenticación ni backend en esta etapa.
+- El catálogo sigue siendo demostrativo: faltan confirmar productos/precios/fotos/disponibilidad; carrito, pedidos, autenticación y backend permanecen fuera del alcance 4A.
+
+## Reproducción del dataset (inicio Etapa 4A)
+- Detectado que la regla genérica `data/` ignoraba `frontend/src/data/demo-catalog.js`, aunque `/productos` y las pruebas lo importan; faltaba en el commit 3B y en un checkout limpio no habría build reproducible.
+- Se añadieron excepciones específicas para `frontend/src/data/` y se versionó el dataset existente (no se duplicó) en `ce5032d`.
+- Checkout del índice Git en directorio temporal: `npm ci --ignore-scripts --no-audit --no-fund`, 11/11 tests, lint y build exitosos. Durante npm ci se mostraron avisos peer existentes ESLint 10 frente a plugins con rango hasta ESLint 9; no impidieron instalación/build.
+
+## Validación Etapa 4A
+- En extracción temporal con todas las fuentes actuales: `npm test` 19/19, `npm run lint` sin errores/warnings, `npm run build` exitoso; build registra `/productos/[slug]` dinámica.
+- Navegador de producción temporal: listado enlaza al detalle; slug válido presenta datos del dataset y ficha; slug inválido muestra 404; quantity 21 queda en 20 con mensaje y texto queda en máximo 500; preview PNG temporal aparece y al retirar desaparece; sin overflow a viewports 390, 768 y 1440 px.
+- El estado conceptual y el picker no persisten ni suben archivos; no hay CTA de compra. No se dio por probado con browser el selector de archivos nativo real ni la matriz de teclado completa.
+- `npm audit --json` reportó 0 vulnerabilidades. `npm ci` en el workspace falló con EPERM por módulo nativo ocupado, por lo que lint/tests/build se ejecutaron desde extracción temporal limpia; el servidor temporal escuchó en 3101 y no se interrumpió el servidor existente.
