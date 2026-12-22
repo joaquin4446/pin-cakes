@@ -3,7 +3,7 @@
 - Adoptar PyMongo Async oficial (`pymongo.AsyncMongoClient`), no Motor, para el catálogo; cliente de una instancia por FastAPI app en lifespan, cerrado en shutdown.
 - Mantener health exacto como liveness independiente de Mongo y no exigir ping en startup; health no se degrada porque DB no esté.
 - Traducir errores de DB del catálogo a HTTP 503 genérico; nunca incluir URI, servidor o excepción interna.
-- Exponer solo GET público de categorías activas y productos disponibles, con filtro por slug validado, límite máximo 100 y detalle por slug/404.
+- Exponer solo GET público de categorías activas y productos demo en los tres estados de disponibilidad, con filtro por slug validado, límite máximo 100 y detalle por slug/404; la UI bloquea agregar los no disponibles.
 - ObjectId se mantiene dentro de Mongo y se convierte explícitamente a string en API. Schemas Pydantic filtran documentos BSON y validan slug, currency/price, estados y timestamp timezone-aware.
 - Las colecciones demo tienen índices únicos por slug. Seed explícito usa upsert, cuenta inserts/updates, nunca borra documentos y requiere loopback, ambiente no productivo y DB con sufijo `_demo`, `_dev` o `_test`.
 - La data de seed replica valores exclusivamente sintéticos del frontend; moneda, precios, popularidad y fechas no se consideran comerciales.

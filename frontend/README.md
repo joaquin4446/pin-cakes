@@ -1,6 +1,6 @@
 # Pin Cakes — Frontend
 
-Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, `/productos` (catálogo demo), `/productos/[slug]` (ficha demo con personalización) y `/carrito` (vista previa temporal de líneas personalizadas). Los datos, precios y disponibilidad son ficticios y se muestran con avisos claros. No hay catálogo comercial real, persistencia, pedidos, checkout, autenticación ni backend.
+Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, `/productos` y `/productos/[slug]` conectados server-side a la API FastAPI para catálogo demostrativo, y `/carrito` como vista previa temporal en memoria. Los datos y precios API siguen siendo ficticios. No hay persistencia, pedidos, checkout, autenticación ni administración.
 
 ## Requisitos
 
@@ -16,7 +16,11 @@ npm install
 npm run dev
 ```
 
-Abre `http://localhost:3000`. El servidor de desarrollo usa Webpack explícitamente para compartir la integración Tailwind/PostCSS con el build.
+Antes de iniciar Next.js, ejecuta MongoDB local, FastAPI desde `backend/` y carga el catálogo sintético siguiendo `backend/README.md` si la base está vacía. Arranca luego el frontend; abre `http://localhost:3000`. El servidor de desarrollo usa Webpack explícitamente para compartir la integración Tailwind/PostCSS con el build.
+
+La API se consulta desde Server Components por `fetch` (no desde el navegador), en `http://127.0.0.1:8000` por defecto. Para cambiar el origen, configura `PINCAKES_API_BASE_URL` en el entorno del proceso Next.js (por ejemplo `http://127.0.0.1:8000`); es una variable privada de servidor y no usa `NEXT_PUBLIC_`. Las consultas usan `cache: "no-store"` para no mantener catálogo obsoleto. FastAPI debe admitir `/api/categories`, `/api/products` y `/api/products/{slug}`; la base del frontend debe ser el origen, sin `/api` al final.
+
+Sin FastAPI, el listado y detalle muestran errores explícitos de conexión/servicio y no sustituyen la respuesta con el fixture. El detalle conserva HTTP 404 como producto inexistente y diferencia HTTP 503 de una conexión fallida. `/api/health` es liveness y no comprueba Mongo. Las imágenes siguen siendo `null`/placeholder; esta etapa no añade almacenamiento ni carga.
 
 ## Validaciones
 
@@ -37,13 +41,14 @@ npm audit
 - Next.js 16 usa Turbopack por defecto. Su documentación recomienda el loader `@tailwindcss/turbopack` para esa integración y reserva `@tailwindcss/postcss` para Webpack/Rspack. Para respetar la decisión aprobada de PostCSS local, `dev` y `build` fijan Webpack (`--webpack`).
 - `postcss.config.mjs` registra el plugin; `src/app/globals.css` importa Tailwind y declara tokens provisionales de marca.
 - `src/app/layout.js` define idioma español, título/descripción y mantiene `noindex` durante el desarrollo.
-- `src/app/productos/page.js` renderiza server-side el catálogo y sus metadatos noindex. `src/app/productos/[slug]/page.js` resuelve ficha y metadatos en servidor mediante el slug del catálogo; los slugs inválidos muestran 404. `src/components/catalog-controls.js` es el componente cliente mínimo que sincroniza filtros con `searchParams`; usa estado/transición del router de App Router, no una librería global.
+- `src/app/productos/page.js` obtiene categorías y productos desde FastAPI server-side, mantiene el filtrado/búsqueda/orden local sobre la respuesta API y sus metadatos noindex. `src/app/productos/[slug]/page.js` obtiene ficha y metadatos desde FastAPI; un HTTP 404 muestra 404, y fallos de conexión/503 muestran un estado de error explícito. `src/components/catalog-controls.js` es el componente cliente mínimo que sincroniza filtros con `searchParams`; usa estado/transición del router de App Router, no una librería global.
+- `src/lib/catalog-api.js` es el adaptador server-side `fetch` del contrato REST. Traduce `category_id`, `price_amount`, `created_at` y `popularity_score` al modelo camelCase de React; no accede a Mongo ni incluye secretos en el navegador. El fixture `src/data/demo-catalog.js` se conserva solo para pruebas unitarias del catálogo/carrito, no como fallback de páginas.
 - `src/data/demo-catalog.js` contiene categorías/productos sintéticos compatibles conceptualmente con `Product`/`Category` de `specs/DATA_MODEL.md`; no representan ofertas reales. Las imágenes son placeholders CSS neutros.
 - `src/lib/catalog.js` contiene la lógica pura reutilizable: normaliza mayúsculas, tildes y espacios, filtra por categoría y texto, y ordena por popularidad de demo, precio numérico (sin precio al final) o timestamp demo. Desempata por ID y copia antes de ordenar.
 - `src/components/product-card.js` renderiza datos de demo y etiqueta categoría, precio y disponibilidad como demostrativos; el nombre enlaza por teclado y puntero al detalle correspondiente.
 - `src/components/product-customization-form.js` mantiene una selección con `productId`, `quantity`, `specialInstructions` y `referenceFiles`, y permite añadir una línea independiente al carrito temporal. La cantidad va de 1 a 20; las indicaciones tienen límite visible de 500 caracteres. Cada adición crea una nueva línea, incluso si el producto ya estaba seleccionado con otra personalización.
 - `src/components/reference-image-picker.js` admite JPG/PNG/WebP, máximo 3 archivos de hasta 5 MiB cada uno. Las previsualizaciones usan `URL.createObjectURL` y sus URLs se revocan al eliminar o desmontar. No se usa `localStorage`, Base64, carpeta `public/` ni solicitudes de carga.
-- `src/context/cart-context.js` ofrece estado React en memoria a través de `CartProvider` y Context; `src/app/layout.js` permanece Server Component. `src/components/cart-link.js` añade acceso y contador de unidades a los menús de escritorio y móvil.
+- `src/context/cart-context.js` ofrece estado React en memoria a través de `CartProvider` y Context; las líneas guardan una instantánea del producto recibido desde la API junto a la selección temporal. `src/app/layout.js` permanece Server Component. `src/components/cart-link.js` añade acceso y contador de unidades a los menús de escritorio y móvil.
 - `src/lib/cart.js` contiene lógica pura de validación, adición de líneas, cantidad, eliminación, conteo y subtotal en unidades menores. Un precio `null` se representa como “Precio por confirmar” y no entra en el subtotal.
 - `/carrito` muestra líneas y personalizaciones, permite cambiar cantidad, eliminar una línea o vaciar todo (con confirmación), y presenta un resumen claramente referencial. Las imágenes `File` siguen en memoria durante navegación cliente; sus object URLs de vista se crean y revocan por componente.
 - Todo el carrito se pierde al recargar o salir de la aplicación. No se usa storage del navegador, cookies, backend, upload, checkout, pagos ni envío de pedidos. Las líneas y subtotales son solo una demostración, no una solicitud comercial.
@@ -65,6 +70,6 @@ Categorías y catálogo, textos definitivos de marca e historia, equipo, product
 
 ## Estado de etapa y comprobaciones
 
-Etapas 3A, 3B y 4A, junto con 4B, implementan landing, catálogo demo, fichas y carrito exclusivamente frontend. Los nombres, importes, popularidad, fechas, categorías y disponibilidad son sintéticos y no ofertas; hay avisos visibles. Para sustituirlos por datos reales, confirmar catálogo y luego usar un contrato/API validado en etapa posterior; no se conectó servicio externo. El frontend no persiste el carrito ni guarda pedidos. Autenticación y backend siguen fuera de alcance.
+Etapas 3A, 3B y 4A, junto con 4B, implementaron landing, catálogo demo, fichas y carrito temporal. En 5C el listado/detalle leen la API FastAPI con datos que siguen siendo sintéticos y no ofertas; hay avisos visibles. El frontend no persiste el carrito ni guarda pedidos. Autenticación, administración, checkout y pagos siguen fuera de alcance.
 
 Versiones/opciones contrastadas con [requisitos de Next.js](https://nextjs.org/docs/app/getting-started/installation), [CLI create-next-app](https://nextjs.org/docs/app/api-reference/cli/create-next-app), [integración Tailwind + Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs) y [CSS en App Router](https://nextjs.org/docs/app/getting-started/css). `package-lock.json` permite instalaciones reproducibles.

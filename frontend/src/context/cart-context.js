@@ -1,15 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { demoProducts } from "@/data/demo-catalog";
 import { addCartItem, calculateCartSummary, countCartUnits, removeCartItem, updateCartItemQuantity } from "@/lib/cart.js";
 
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
-  const addItem = useCallback((selection) => {
-    const result = addCartItem(items, selection, demoProducts);
+  const addItem = useCallback((selection, product) => {
+    const result = addCartItem(items, selection, [product]);
     if (result.result.valid) setItems(result.items);
     return result.result;
   }, [items]);
@@ -27,7 +26,7 @@ export function CartProvider({ children }) {
     removeItem,
     clear,
     unitCount: countCartUnits(items),
-    summary: calculateCartSummary(items, demoProducts),
+    summary: calculateCartSummary(items, []),
   }), [items, addItem, updateQuantity, removeItem, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

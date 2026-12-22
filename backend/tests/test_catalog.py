@@ -90,7 +90,7 @@ def test_catalog_product_schema_requires_timezone_and_quote_has_no_price():
         CatalogProduct.model_validate(sample_product(availability="quote_required"))
 
 
-def test_categories_and_available_products_are_serialized_without_bson():
+def test_categories_and_products_are_serialized_without_bson():
     category_id = ObjectId()
     product_id = ObjectId()
     database = FakeDatabase(
@@ -117,13 +117,47 @@ def test_product_slug_returns_404_when_absent():
     assert response.json()["detail"] == "Product not found"
 
 
-def test_product_detail_only_returns_available_catalog_items():
+def test_product_detail_returns_demo_products_in_all_availability_states():
     database = FakeDatabase(
-        products=[sample_product(availability="unavailable"), sample_product(is_demo=False)]
+        products=[
+            {**sample_product(availability="available"), "_id": ObjectId()},
+            {**sample_product(slug="torta-cotizacion", availability="quote_required", price_amount=None, currency=None), "_id": ObjectId()},
+            {**sample_product(slug="torta-no-disponible", availability="unavailable"), "_id": ObjectId()},
+            {**sample_product(slug="producto-real", is_demo=False), "_id": ObjectId()},
+        ]
     )
     with make_client(database) as client:
-        response = client.get("/api/products/torta-demo")
-    assert response.status_code == 404
+        available = client.get("/api/products/torta-demo")
+        quote = client.get("/api/products/torta-cotizacion")
+        unavailable = client.get("/api/products/torta-no-disponible")
+        non_demo = client.get("/api/products/producto-real")
+    assert available.status_code == 200
+    assert available.json()["availability"] == "available"
+    assert quote.status_code == 200
+    assert quote.json()["availability"] == "quote_required"
+    assert quote.json()["price_amount"] is None
+    assert unavailable.status_code == 200
+    assert unavailable.json()["availability"] == "unavailable"
+    assert non_demo.status_code == 404
+
+
+def test_public_catalog_lists_all_seven_demo_products_and_three_states():
+    products = [
+        {**sample_product(slug=f"product-{index}", availability=availability,
+                  price_amount=None if availability == "quote_required" else 100,
+                  currency=None if availability == "quote_required" else "MXN"), "_id": ObjectId()}
+        for index, availability in enumerate([
+            "available", "available", "quote_required", "available", "unavailable", "available", "unavailable"
+        ])
+    ]
+    with make_client(FakeDatabase(products=products)) as client:
+        response = client.get("/api/products?limit=100")
+    assert response.status_code == 200
+    assert response.json()["limit"] == 100
+    assert len(response.json()["items"]) == 7
+    assert [item["availability"] for item in response.json()["items"]].count("available") == 4
+    assert [item["availability"] for item in response.json()["items"]].count("quote_required") == 1
+    assert [item["availability"] for item in response.json()["items"]].count("unavailable") == 2
 
 
 def test_public_categories_and_products_exclude_non_demo_records():

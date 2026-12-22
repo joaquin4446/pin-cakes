@@ -1,6 +1,6 @@
 # Pin Cakes API (Etapa 5B)
 
-API independiente de FastAPI, Python 3.13, Pydantic y PyMongo Async. Implementa liveness y lectura pública del catálogo sintético. El frontend no está conectado a esta API.
+API independiente de FastAPI, Python 3.13, Pydantic y PyMongo Async. Implementa liveness y lectura pública del catálogo sintético. En la etapa 5C, Next.js consulta estos endpoints desde Server Components; el navegador no conecta directamente a MongoDB ni a FastAPI.
 
 ## Preparación (Windows / PowerShell)
 
@@ -32,10 +32,18 @@ El endpoint devuelve `{"status":"ok","service":"pin-cakes-api"}`. Es una señal 
 Rutas públicas de catálogo:
 
 - `GET /api/categories`: categorías activas.
-- `GET /api/products?category=tortas&limit=50`: productos disponibles; `limit` entre 1 y 100. `category` es un slug opcional.
-- `GET /api/products/{slug}`: detalle por slug únicamente para productos disponibles; devuelve 404 si no existe o no está disponible.
+- `GET /api/products?category=tortas&limit=50`: todos los productos sintéticos (`available`, `quote_required` y `unavailable`); `limit` entre 1 y 100. `category` es un slug opcional.
+- `GET /api/products/{slug}`: detalle de cualquier producto sintético; devuelve 404 si no existe o no pertenece al catálogo demo. La disponibilidad se devuelve como dato, no como autorización comercial.
+
+El catálogo demo conserva sus siete registros de ejemplo: cuatro disponibles, uno sujeto a cotización y dos no disponibles. El frontend permite personalizar los productos disponibles y por cotizar; los no disponibles no se pueden añadir al carrito. El subtotal omite líneas por cotizar.
 
 Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/health` se mantiene 200 sin consultar Mongo.
+
+## Integración con Next.js (Etapa 5C)
+
+El frontend usa `fetch` server-side desde Next.js hacia el origen de esta API (`http://127.0.0.1:8000` por defecto). Configura `PINCAKES_API_BASE_URL` en el proceso Next.js si el origen cambia; no se usa `NEXT_PUBLIC_`. Las peticiones mandan `cache: "no-store"`, así que cada render solicita datos nuevos y no depende de revalidación/caché de Next. Para desarrollo local: iniciar MongoDB, arrancar Uvicorn en el puerto 8000, cargar el seed si hace falta y después iniciar Next en el puerto 3000. El frontend conserva búsqueda/categoría/orden local sobre la lista leída y diferencia un 404 real de un 503 o fallo de conexión.
+
+La API publica únicamente categorías/productos sintéticos marcados `is_demo`; no se crean ni modifican documentos desde Next. Imágenes permanecen `null`, no se añade upload/GridFS. El carrito es solo memoria del navegador con una instantánea del producto, no persistencia ni creación de pedidos.
 
 ## Configuración
 

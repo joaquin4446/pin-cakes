@@ -15,7 +15,7 @@ async def list_categories(database: AsyncDatabase) -> list[dict[str, Any]]:
 async def list_products(
     database: AsyncDatabase, *, category_slug: str | None, limit: int
 ) -> list[dict[str, Any]]:
-    query: dict[str, Any] = {"availability": "available", "is_demo": True}
+    query: dict[str, Any] = {"is_demo": True}
     if category_slug is not None:
         category = await database["categories"].find_one(
             {"slug": category_slug, "is_active": True, "is_demo": True}, {"_id": 1}
@@ -29,7 +29,7 @@ async def list_products(
 
 async def get_product_by_slug(database: AsyncDatabase, slug: str) -> dict[str, Any] | None:
     document = await database["products"].find_one(
-        {"slug": slug, "availability": "available", "is_demo": True}
+        {"slug": slug, "is_demo": True}
     )
     return _serialize(document) if document is not None else None
 

@@ -11,7 +11,7 @@ import {
 import ReferenceImagePicker from "@/components/reference-image-picker";
 import { useCart } from "@/context/cart-context";
 
-export default function ProductCustomizationForm({ productId }) {
+export default function ProductCustomizationForm({ product }) {
   const quantityId = useId();
   const instructionsId = useId();
   const instructionsHelpId = useId();
@@ -24,6 +24,7 @@ export default function ProductCustomizationForm({ productId }) {
   const [instructionsMessage, setInstructionsMessage] = useState("");
   const [cartMessage, setCartMessage] = useState("");
   const { addItem } = useCart();
+  const isUnavailable = product.availability === "unavailable";
 
   function setSafeQuantity(value) {
     const next = normalizeQuantity(value, quantity);
@@ -41,7 +42,7 @@ export default function ProductCustomizationForm({ productId }) {
   }
 
   const conceptualSelection = createCustomizationSelection({
-    productId,
+    productId: product.id,
     quantity,
     specialInstructions: instructions,
     referenceFiles,
@@ -54,7 +55,7 @@ export default function ProductCustomizationForm({ productId }) {
       setCartMessage("Revisa las indicaciones antes de continuar.");
       return;
     }
-    const result = addItem(conceptualSelection);
+    const result = addItem(conceptualSelection, product);
     setCartMessage(result.message);
   }
 
@@ -112,9 +113,13 @@ export default function ProductCustomizationForm({ productId }) {
       </div>
 
       <aside className="mt-6 rounded-2xl border border-amber-900/15 bg-amber-50 px-4 py-3 text-sm font-medium leading-6 text-amber-950" role="note">
-        Vista previa temporal: esta selección no se guarda ni se envía, y no crea un pedido.
+        {isUnavailable
+          ? "Este producto de demostración no está disponible y no se puede añadir al carrito."
+          : "Vista previa temporal: esta selección no se guarda ni se envía, y no crea un pedido."}
       </aside>
-      <button className="button-primary mt-5 w-full sm:w-auto" onClick={handleAddToCart} type="button">Añadir al carrito temporal</button>
+      <button className="button-primary mt-5 w-full sm:w-auto" disabled={isUnavailable} onClick={handleAddToCart} type="button">
+        {isUnavailable ? "Producto no disponible" : "Añadir al carrito temporal"}
+      </button>
       <p aria-live="polite" className="mt-3 min-h-6 text-sm font-medium text-brand-ink" role="status">{cartMessage}</p>
       <output aria-label="Selección temporal conceptual" className="sr-only" data-product-id={conceptualSelection.productId} data-quantity={conceptualSelection.quantity} data-special-instructions={conceptualSelection.specialInstructions} data-reference-file-count={conceptualSelection.referenceFiles.length}>
         {`Cantidad ${conceptualSelection.quantity}. ${conceptualSelection.specialInstructions ? "Indicaciones añadidas." : "Sin indicaciones."} ${conceptualSelection.referenceFiles.length} ${conceptualSelection.referenceFiles.length === 1 ? "imagen" : "imágenes"} de referencia.`}

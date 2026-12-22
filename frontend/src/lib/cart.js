@@ -39,7 +39,7 @@ export function addCartItem(items, selection, products, createId = () => globalT
     quantity: normalizeQuantity(selection.quantity),
   });
   const safeSelection = { ...normalized, referenceFiles: [...selection.referenceFiles] };
-  const item = { ...safeSelection, itemId: createId() };
+  const item = { ...safeSelection, cartProduct: validation.product, itemId: createId() };
   return { items: [...items, item], result: { valid: true, message: "Producto añadido a la vista previa del carrito.", item } };
 }
 
@@ -62,7 +62,7 @@ export function calculateCartSummary(items, products) {
   let pricedLineCount = 0;
   let quoteLineCount = 0;
   for (const item of items) {
-    const product = products.find(({ id }) => id === item.productId);
+    const product = item.cartProduct ?? products.find(({ id }) => id === item.productId);
     if (Number.isSafeInteger(product?.priceAmount) && product.priceAmount >= 0) {
       subtotalAmount += product.priceAmount * item.quantity;
       pricedLineCount += 1;

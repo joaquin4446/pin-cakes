@@ -3,8 +3,8 @@ import ProductCard from "@/components/product-card";
 import SiteFooter from "@/components/site-footer";
 import SiteHeader from "@/components/site-header";
 import CatalogControls from "@/components/catalog-controls";
-import { demoCategories, demoProducts } from "@/data/demo-catalog";
 import { filterAndSortProducts, resolveCatalogState } from "@/lib/catalog";
+import { getCatalogCategories, getCatalogErrorMessage, getCatalogProducts } from "@/lib/catalog-api";
 
 export const metadata = {
   title: "Nuestros productos | Pin Cakes",
@@ -15,9 +15,20 @@ export const metadata = {
 
 export default async function ProductsPage({ searchParams }) {
   const params = await searchParams;
-  const state = resolveCatalogState(new URLSearchParams(params), demoCategories);
-  const products = filterAndSortProducts(demoProducts, state);
-  const categoryNames = new Map(demoCategories.map(({ id, name }) => [id, name]));
+  let categories = [];
+  let products = [];
+  let catalogError = null;
+  try {
+    [categories, products] = await Promise.all([
+      getCatalogCategories(),
+      getCatalogProducts(),
+    ]);
+  } catch (error) {
+    catalogError = getCatalogErrorMessage(error);
+  }
+  const state = resolveCatalogState(new URLSearchParams(params), categories);
+  const visibleProducts = catalogError ? [] : filterAndSortProducts(products, state);
+  const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
 
   return (
     <>
@@ -42,13 +53,13 @@ export default async function ProductsPage({ searchParams }) {
 
         <aside aria-label="Aviso sobre el catálogo de demostración" className="mt-8 rounded-3xl border border-amber-900/15 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-950 sm:px-6">
           <strong>Catálogo de demostración.</strong> Todos los nombres, categorías,
-          precios, popularidad y disponibilidad son sintéticos. Los importes no
+          precios, popularidad y disponibilidad de esta API son demostrativos. Los importes no
           constituyen ofertas comerciales. Las imágenes se sustituyeron por
           ilustraciones neutras; la página no vende ni recibe pedidos.
         </aside>
 
         <div className="mt-8 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:items-start md:gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
-          <CatalogControls categories={demoCategories} state={state} />
+          <CatalogControls categories={categories} state={state} />
 
         <section aria-labelledby="results-title" className="mt-10 min-w-0 md:mt-0">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3 border-b border-brand-ink/10 pb-4">
@@ -56,13 +67,18 @@ export default async function ProductsPage({ searchParams }) {
               Resultados
             </h2>
             <p aria-live="polite" aria-atomic="true" className="text-sm font-medium text-brand-ink/75" data-testid="result-count">
-              {products.length} {products.length === 1 ? "producto" : "productos"}
+              {visibleProducts.length} {visibleProducts.length === 1 ? "producto" : "productos"}
             </p>
           </div>
 
-          {products.length > 0 ? (
+          {catalogError ? (
+            <div aria-live="polite" className="rounded-4xl border border-amber-900/20 bg-amber-50 px-6 py-10 text-center text-amber-950" role="alert">
+              <h3 className="font-serif text-2xl font-semibold">No se pudo cargar el catálogo</h3>
+              <p className="mx-auto mt-3 max-w-xl text-sm leading-6">{catalogError}</p>
+            </div>
+          ) : visibleProducts.length > 0 ? (
             <ul className="grid grid-cols-1 items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {products.map((product) => (
+              {visibleProducts.map((product) => (
                 <li key={product.id}>
                   <ProductCard product={product} categoryName={categoryNames.get(product.categoryId) ?? "Categoría demo"} />
                 </li>
@@ -73,7 +89,7 @@ export default async function ProductsPage({ searchParams }) {
               <span aria-hidden="true" className="text-4xl text-brand-rose-700">⌕</span>
               <h3 className="mt-4 font-serif text-2xl font-semibold text-brand-ink">No encontramos coincidencias</h3>
               <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-brand-ink/75">
-                Prueba otra búsqueda, elige una categoría diferente o limpia los filtros para volver a ver la demostración.
+                Prueba otra búsqueda, elige una categoría diferente o limpia los filtros para volver a ver los productos de demostración.
               </p>
               <Link className="button-secondary mt-6" href="/productos">
                 Limpiar filtros

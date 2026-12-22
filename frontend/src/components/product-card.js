@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 const availabilityLabels = {
-  available: "Disponible · demostración",
-  unavailable: "No disponible · demostración",
-  quote_required: "Precio por cotizar · demostración",
+  available: "Disponible · demo",
+  unavailable: "No disponible · demo",
+  quote_required: "Precio por cotizar · demo",
 };
 
 const availabilityStyles = {
@@ -49,7 +49,7 @@ export default function ProductCard({ product, categoryName }) {
           {product.description}
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-brand-ink/10 pt-4">
-          <p className="font-semibold text-brand-ink" aria-label={price ? `Precio demostrativo: ${price}` : "Precio demostrativo: requiere cotización"}>
+          <p className="font-semibold text-brand-ink" aria-label={price ? `Precio de demostración: ${price}` : "Precio de demostración: requiere cotización"}>
             {price ? <><span aria-hidden="true">≈ </span>{price}</> : "Requiere cotización"}
           </p>
           <span className={`rounded-full px-3 py-1.5 text-[0.7rem] font-medium ${availabilityStyles[product.availability] ?? "bg-slate-100 text-slate-700"}`}>

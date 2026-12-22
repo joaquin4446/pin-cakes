@@ -24,7 +24,7 @@ Perfil puede vivir embebido en User si ciclo de vida y acceso son simples; mante
 - Mongo mantiene `_id: ObjectId`; las respuestas API exponen `id` hexadecimal como string. BSON no se serializa directamente.
 - `Category`: `slug` único, `name`, `is_active`, `is_demo: true`.
 - `Product`: `slug` único; `name`, `description`, `category_id` como ObjectId ref a Category, `price_amount` entero en unidad menor o `null` para cotización, `currency` ISO-4217 o `null`, `availability` (`available`, `unavailable`, `quote_required`), `created_at` con timezone, `popularity_score` demo, `image: null` y `is_demo: true`.
-- Slugs siguen minúsculas ASCII separadas por guion. `price_amount` y `currency` se definen ambos o ambos son null; una cotización no tiene precio fijo. API filtra productos disponibles y categorías activas.
+- Slugs siguen minúsculas ASCII separadas por guion. `price_amount` y `currency` se definen ambos o ambos son null; una cotización no tiene precio fijo. La API filtra productos `is_demo: true` en cualquiera de sus tres estados de disponibilidad y categorías activas.
 - Índices: `category_slug_unique`, `product_slug_unique` y consulta de producto por `category_id`, `availability`, `name`.
 - El seed solo carga registros ficticios alineados con `frontend/src/data/demo-catalog.js`; precios, moneda, popularidad y fechas no son datos aprobados del negocio. No hay imágenes comerciales ni referencias de clientes.
 

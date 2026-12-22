@@ -1,8 +1,20 @@
 # Progreso
 
-## Etapa actual: 5B — catálogo MongoDB (validación real completada; cierre pendiente de publicación)
+## Etapa actual: 5C — integración de catálogo Next.js → FastAPI → MongoDB (validación completada; publicación pendiente)
+- Next Server Components consultan categorías, listado y detalle mediante `fetch` privado a FastAPI; caché desactivada con `no-store` y sin fallback al fixture. Listado/detalle incluyen los siete productos demo y sus tres estados.
+- Adaptador mapea schemas snake_case API al modelo camelCase frontend; filtros/búsqueda/orden siguen aplicándose en Next sobre productos API.
+- Listado/detalle muestran estados de error; se distingue 404 de 503 y fallo de conexión. El carrito sigue en memoria y guarda snapshot del producto API, usa ID Mongo como ID de línea, rechaza no disponibles y permite personalizar los sujetos a cotización.
+- Verificación inicial: Mongo local Running y puerto 27017 alcanzable. Sin seed ni cambios de datos durante 5C.
+- Validación HTTP de lectura con FastAPI y Mongo locales: listado devolvió 7 productos (4 `available`, 1 `quote_required`, 2 `unavailable`), IDs Mongo string y detalle por slug con estado de cotización; no se escribieron datos.
+- Navegador comprobó ambos escenarios: con FastAPI apagada, `/productos` muestra error de conexión y 0 productos, sin fallback al fixture; al iniciar FastAPI, la misma ruta renderiza los 7 productos y sus estados desde la API.
+- Documentación de frontend/backend, especificaciones y Memory Bank actualizados. Adaptador cubierto para normalización, endpoints/query, `no-store`, errores HTTP 404/503, conexión, JSON y estructura inválidos.
+- Validación final: 29 pruebas frontend y 38 backend aprobadas; ESLint y Ruff sin errores; build de producción Next.js exitoso; `git diff --check` limpio.
+- Commit local creado en `main`; verificar push antes de cerrar la etapa.
+- No se incluyen pedidos, autenticación, pagos, administración, storage ni imágenes.
+
+## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
-- Rutas públicas de categorías activas, productos disponibles (filtro/capacidad limitada) y detalle disponible; health permanece independiente de Mongo.
+- Rutas públicas de categorías activas y productos demo en los tres estados de disponibilidad (filtro/capacidad limitada), con detalle demo por slug; health permanece independiente de Mongo.
 - Seed idempotente con upsert, índices y guardas unitarias para loopback, ambiente no productivo y sufijo de base `_demo`, `_dev` o `_test`.
 - Validación real local: MongoDB Community 9.0.9, `ping` exitoso en `127.0.0.1:27017`, base `pin_cakes_catalog_demo`. El preflight confirmó colecciones vacías y sin slugs en conflicto antes de escribir.
 - Seed inicial insertó 3 categorías y 7 productos; segundo seed reportó 0 insertados/0 actualizados. Conteos y referencias correctos; 4 productos disponibles, 2 no disponibles y 1 requiere cotización. Se comprobaron índices únicos rechazando inserciones duplicadas, sin documentos temporales restantes.
@@ -10,8 +22,8 @@
 - Fallo controlado comprobado con un proceso API separado apuntado a un puerto loopback no usado: health permaneció 200 y catálogo devolvió 503 genérico. El servicio Mongo local no se detuvo ni modificó.
 - La primera lectura real de productos detectó BSON datetime decodificado sin timezone. Se añadió `tz_aware=True` tanto al cliente de API como al del seed; con ello la respuesta real respeta el esquema y las fechas UTC. No se hizo cambio a los datos del catálogo por este hallazgo.
 - Suite backend: 37 pruebas aprobadas; Ruff aprobado; `git diff --check` sin errores. Frontend sin cambios. Las pruebas pytest con fakes permanecen separadas de la validación manual con Mongo real.
-- Frontend no modificado ni conectado. No hay pedidos, auth, administración, GridFS ni imágenes en alcance.
-- Etapa 5C no iniciada.
+- En 5B el frontend no estaba conectado; esa integración se aborda ahora en 5C.
+- No hay pedidos, auth, administración, GridFS ni imágenes en alcance.
 
 ## Etapa 5A — scaffold FastAPI (completada y publicada)
 

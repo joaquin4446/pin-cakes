@@ -56,3 +56,55 @@ test("calcula subtotal en unidades menores e informa por separado líneas con co
   });
   assert.deepEqual(calculateCartSummary([], demoProducts), { subtotalAmount: 0, pricedLineCount: 0, quoteLineCount: 0, unitCount: 0 });
 });
+
+test("preserva la instantánea del producto y calcula el resumen sin catálogo local", () => {
+  const apiProduct = { ...demoProducts[0], name: "Producto API", priceAmount: 12345 };
+  const added = addCartItem([], makeSelection({ quantity: 2 }), [apiProduct], () => "api-line");
+  assert.equal(added.items[0].cartProduct, apiProduct);
+  assert.deepEqual(calculateCartSummary(added.items, []), {
+    subtotalAmount: 24690,
+    pricedLineCount: 1,
+    quoteLineCount: 0,
+    unitCount: 2,
+  });
+});
+
+test("integra IDs Mongo, permite cotización, bloquea no disponibles y conserva cada personalización", () => {
+  const apiProducts = [
+    { ...demoProducts[0], id: "65abcdef0123456789abc001", priceAmount: 420000, availability: "available" },
+    { ...demoProducts[2], id: "65abcdef0123456789abc002", priceAmount: null, currency: null, availability: "quote_required" },
+    { ...demoProducts[4], id: "65abcdef0123456789abc003", availability: "unavailable" },
+  ];
+  const image = { name: "referencia.png", type: "image/png", size: 128 };
+  const available = addCartItem([], makeSelection({
+    productId: apiProducts[0].id,
+    quantity: 2,
+    specialInstructions: "Cubierta azul",
+    referenceFiles: [image],
+  }), apiProducts, () => "available-line");
+  const quote = addCartItem(available.items, makeSelection({
+    productId: apiProducts[1].id,
+    quantity: 1,
+    specialInstructions: "Confirmar diseño antes",
+  }), apiProducts, () => "quote-line");
+  const rejected = addCartItem(quote.items, makeSelection({ productId: apiProducts[2].id }), apiProducts, () => "unavailable-line");
+
+  assert.equal(available.result.valid, true);
+  assert.equal(quote.result.valid, true);
+  assert.equal(rejected.result.valid, false);
+  assert.equal(rejected.items.length, 2);
+  assert.deepEqual(quote.items.map(({ productId, cartProduct }) => [productId, cartProduct.id]), [
+    [apiProducts[0].id, apiProducts[0].id],
+    [apiProducts[1].id, apiProducts[1].id],
+  ]);
+  assert.equal(quote.items[0].referenceFiles[0], image);
+  assert.equal(quote.items[0].specialInstructions, "Cubierta azul");
+  assert.deepEqual(quote.items[1].referenceFiles, []);
+  assert.equal(quote.items[1].specialInstructions, "Confirmar diseño antes");
+  assert.deepEqual(calculateCartSummary(quote.items, []), {
+    subtotalAmount: 840000,
+    pricedLineCount: 1,
+    quoteLineCount: 1,
+    unitCount: 3,
+  });
+});

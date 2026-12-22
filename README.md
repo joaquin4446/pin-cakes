@@ -13,13 +13,13 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 - Backend: Python 3.13, FastAPI, Pydantic y REST; la API del catálogo usa PyMongo Async (`AsyncMongoClient`).
 - Datos: MongoDB almacena categorías/productos sintéticos para la Etapa 5B. GridFS para imágenes sigue fuera de alcance y pendiente de validación.
 
-La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. La API backend de Etapa 5B expone lecturas públicas de categorías/productos y mantiene `GET /api/health` (`{"status":"ok","service":"pin-cakes-api"}`) como liveness independiente de Mongo. La integración del frontend con la API no está habilitada ni verificada; no hay pedidos, autenticación ni checkout.
+La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. En Etapa 5C las páginas de catálogo consultan server-side la API FastAPI, que lee categorías/productos sintéticos en MongoDB; configura `PINCAKES_API_BASE_URL` en el entorno privado de Next.js si la API no está en `http://127.0.0.1:8000`. Inicia MongoDB, FastAPI y después Next.js; carga el seed demo solo si la base local está vacía (consulta `backend/README.md`). Ante fallo de API no se recurre a fixtures: se presenta un estado explícito y el detalle diferencia 404 de 503/conexión. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. `GET /api/health` (`{"status":"ok","service":"pin-cakes-api"}`) es liveness independiente de Mongo. No hay pedidos, autenticación ni checkout.
 
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
-backend/        FastAPI + PyMongo Async: catálogo sintético (Etapa 5B; independiente del frontend)
-frontend/       Next.js + Tailwind/PostCSS (Etapas 2, 3A y 3B)
+backend/        FastAPI + PyMongo Async: catálogo sintético (Etapas 5B–5C)
+frontend/       Next.js + Tailwind/PostCSS (Etapas 2, 3A, 3B y 5C)
 docs/           documentación auxiliar y activos oficiales
 memory-bank/    contexto, arquitectura, decisiones y progreso
 specs/          requisitos y contratos conceptuales

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { demoProducts } from "@/data/demo-catalog";
 import { MAX_QUANTITY } from "@/lib/customization";
 import { useCart } from "@/context/cart-context";
 
@@ -60,7 +59,7 @@ export default function CartPageContent() {
         </div>
         <ul className="grid gap-4">
           {items.map((item, index) => {
-            const product = demoProducts.find(({ id }) => id === item.productId);
+            const product = item.cartProduct;
             if (!product) return null;
             const quantityId = `cart-quantity-${item.itemId}`;
             return (
