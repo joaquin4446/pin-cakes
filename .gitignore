@@ -1,0 +1,48 @@
+# JavaScript / Next.js
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Databases, dumps, and local state
+*.dump
+*.bson
+*.archive
+dump/
+*.sqlite
+*.sqlite3
+mongodb-data/
+data/
+
+# Private customer uploads and order data (never commit)
+private-uploads/
+customer-uploads/
+order-attachments/
+
+# Temporary files and editor/OS caches
+.tmp/
+temp/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
