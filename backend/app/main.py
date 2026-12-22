@@ -16,6 +16,7 @@ async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
     settings: Settings = application.state.settings
     client = AsyncMongoClient(
         settings.resolved_mongodb_uri.get_secret_value(),
+        tz_aware=True,
         timeoutMS=settings.mongodb_timeout_ms,
         serverSelectionTimeoutMS=settings.mongodb_timeout_ms,
     )

@@ -1,11 +1,17 @@
 # Progreso
 
-## Etapa actual: 5B — catálogo MongoDB (implementación; validación real pendiente)
+## Etapa actual: 5B — catálogo MongoDB (validación real completada; cierre pendiente de publicación)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
 - Rutas públicas de categorías activas, productos disponibles (filtro/capacidad limitada) y detalle disponible; health permanece independiente de Mongo.
 - Seed idempotente con upsert, índices y guardas unitarias para loopback, ambiente no productivo y sufijo de base `_demo`, `_dev` o `_test`.
-- Suite backend: 37 pruebas aprobadas. Ruff: aprobado. La suite no se ejecutó contra MongoDB real (**integración NOT RUN**); una ejecución del seed contra su URI local por defecto terminó en timeout de selección porque no respondió un servidor en `127.0.0.1:27017`.
+- Validación real local: MongoDB Community 9.0.9, `ping` exitoso en `127.0.0.1:27017`, base `pin_cakes_catalog_demo`. El preflight confirmó colecciones vacías y sin slugs en conflicto antes de escribir.
+- Seed inicial insertó 3 categorías y 7 productos; segundo seed reportó 0 insertados/0 actualizados. Conteos y referencias correctos; 4 productos disponibles, 2 no disponibles y 1 requiere cotización. Se comprobaron índices únicos rechazando inserciones duplicadas, sin documentos temporales restantes.
+- Prueba real de Uvicorn HTTP: `/api/health`, `/api/categories`, `/api/products`, filtro/capacidad, detalle, slug ausente (404), `/docs` y `/openapi.json` respondieron según contrato. Un cliente/app nuevo volvió a leer el catálogo persistido después del cierre del anterior.
+- Fallo controlado comprobado con un proceso API separado apuntado a un puerto loopback no usado: health permaneció 200 y catálogo devolvió 503 genérico. El servicio Mongo local no se detuvo ni modificó.
+- La primera lectura real de productos detectó BSON datetime decodificado sin timezone. Se añadió `tz_aware=True` tanto al cliente de API como al del seed; con ello la respuesta real respeta el esquema y las fechas UTC. No se hizo cambio a los datos del catálogo por este hallazgo.
+- Suite backend: 37 pruebas aprobadas; Ruff aprobado; `git diff --check` sin errores. Frontend sin cambios. Las pruebas pytest con fakes permanecen separadas de la validación manual con Mongo real.
 - Frontend no modificado ni conectado. No hay pedidos, auth, administración, GridFS ni imágenes en alcance.
+- Etapa 5C no iniciada.
 
 ## Etapa 5A — scaffold FastAPI (completada y publicada)
 

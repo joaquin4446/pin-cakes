@@ -52,6 +52,7 @@ async def seed() -> tuple[int, int]:
     require_local_nonproduction(settings)
     client = AsyncMongoClient(
         settings.resolved_mongodb_uri.get_secret_value(),
+        tz_aware=True,
         timeoutMS=settings.mongodb_timeout_ms,
         serverSelectionTimeoutMS=settings.mongodb_timeout_ms,
     )

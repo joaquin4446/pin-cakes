@@ -49,7 +49,7 @@ MongoDB se configura con `PINCAKES_MONGODB_URI`, `PINCAKES_MONGODB_DATABASE` y `
 python -m pytest
 ```
 
-Las pruebas cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, 404 y 503 sin requerir MongoDB real. Se usa `httpx2` con el `TestClient` de Starlette. La integración contra un servidor Mongo real **no se ha ejecutado**. Se verificó el rechazo del seed en producción; un intento inicial con la URI local por defecto terminó en timeout porque no respondió un servidor en `127.0.0.1:27017`.
+Las pruebas cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, 404 y 503 sin requerir MongoDB real. Se usa `httpx2` con el `TestClient` de Starlette. Además, se validó manualmente MongoDB Community 9.0.9 en loopback con `AsyncMongoClient`: ping, seed inicial y repetido, conteos/referencias/índices, lecturas HTTP contra Uvicorn y persistencia al cerrar y crear de nuevo el cliente de aplicación. La suite pytest continúa siendo un conjunto de pruebas automatizadas con fakes; no inicia Mongo real.
 
 ## Cargar catálogo sintético
 
@@ -59,8 +59,8 @@ Con MongoDB local ejecutándose y `.env` apuntando a loopback y una base termina
 python -m scripts.seed_catalog
 ```
 
-El comando crea índices únicos por slug y un índice de consulta; hace upsert de las categorías/productos demo (marcados `is_demo`) y muestra conteos insertados/actualizados. Es repetible, no elimina colecciones ni documentos ajenos y se niega a ejecutarse en `production`, con hosts no locales o nombres de base que no parezcan de desarrollo/prueba. Los textos/precios/fechas son los mismos valores ficticios del catálogo frontend; no son ofertas comerciales. Los endpoints de lectura filtran `is_demo: true` para no exponer accidentalmente registros ajenos al catálogo sintético.
+El comando crea índices únicos por slug y un índice de consulta; hace upsert de las categorías/productos demo (marcados `is_demo`) y muestra conteos insertados/actualizados. Es repetible, no elimina colecciones ni documentos ajenos y se niega a ejecutarse en `production`, con hosts no locales o nombres de base que no parezcan de desarrollo/prueba. El cliente usa `tz_aware=True` para que las fechas BSON UTC satisfagan el contrato de fecha con zona horaria de la API. Los textos/precios/fechas son los mismos valores ficticios del catálogo frontend; no son ofertas comerciales. Los endpoints de lectura filtran `is_demo: true` para no exponer accidentalmente registros ajenos al catálogo sintético.
 
 ## Límites de 5B
 
-No se implementan mutaciones/admin, autenticación, pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Los documentos del seed son exclusivamente sintéticos. Las pruebas automatizadas usan fakes; una validación contra una instancia MongoDB real requiere una instancia local de desarrollo y queda separada de la suite unitaria.
+No se implementan mutaciones/admin, autenticación, pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Los documentos del seed son exclusivamente sintéticos. La verificación manual de Mongo local no equivale a pruebas de despliegue/producción ni cambia estos límites de alcance.
