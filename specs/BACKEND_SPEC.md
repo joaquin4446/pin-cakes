@@ -1,7 +1,7 @@
 # Backend Spec
 
 ## Stack y responsabilidad
-Python, FastAPI, Pydantic, API REST y MongoDB. FastAPI es autoridad para identidad, permisos, reglas y pertenencia de recursos; Next.js no puede sustituir verificaciones del backend. No hay endpoints ni conexión implementados.
+Python, FastAPI, Pydantic y API REST. FastAPI será autoridad para identidad, permisos, reglas y pertenencia de recursos; Next.js no puede sustituir verificaciones del backend. Etapa 5A implementa solo `GET /api/health`, con HTTP 200 y cuerpo exacto `{"status":"ok","service":"pin-cakes-api"}`. Es una comprobación de liveness del proceso, no de preparación ni de dependencias externas. No hay conexión a base de datos ni endpoints de dominio.
 
 ## Arquitectura de autenticación propuesta (no implementada)
 - Preferir sesión del lado servidor representada por cookie `HttpOnly`; mantener credenciales/tokens fuera de `localStorage` y del JavaScript accesible a la página. Comparar opciones concretas en la fase backend.

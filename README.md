@@ -13,12 +13,12 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 - Backend: Python, FastAPI, Pydantic y REST.
 - Datos: MongoDB; GridFS como opción inicial local para imágenes, pendiente de validación en etapa backend.
 
-La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. No hay pedidos, autenticación, checkout, API ni conexión de base de datos.
+La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. El backend se inicializó en Etapa 5A con `GET /api/health` (`{"status":"ok","service":"pin-cakes-api"}`) como liveness solamente; no hay pedidos, autenticación, checkout, integración frontend-backend ni conexión de base de datos.
 
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
-backend/        reservado para etapa futura
+backend/        FastAPI mínimo (Etapa 5A; sin MongoDB ni integración)
 frontend/       Next.js + Tailwind/PostCSS (Etapas 2, 3A y 3B)
 docs/           documentación auxiliar y activos oficiales
 memory-bank/    contexto, arquitectura, decisiones y progreso
@@ -33,8 +33,9 @@ AGENTS.md       instrucciones generales para agentes
 3A. Landing comercial — **implementada**.
 3B. Catálogo frontend demostrativo con búsqueda, categorías y orden — **implementado**.
 4A. Detalle de producto y personalización inicial local — **completada y publicada**.
-4B. Carrito temporal frontend con líneas personalizadas — **en implementación**.
-5. Backend FastAPI y MongoDB.
+4B. Carrito temporal frontend con líneas personalizadas — **completada y publicada**.
+5A. Inicialización backend Python/FastAPI/Pydantic — **completada; validada localmente**.
+5B. Diseño y conexión MongoDB.
 6. Persistencia de pedidos e imágenes.
 7. Autenticación, registro y perfiles.
 8. Paneles de cliente, empleado y administrador.
@@ -46,4 +47,4 @@ El orden refleja dependencias: el scaffold precede a páginas; las decisiones de
 ## Colaboración
 Leer `AGENTS.md`, reglas de `.agents/rules/`, `specs/` y `memory-bank/`. Confirmar datos de negocio; proteger secretos y datos de clientes. Hacer commits frecuentes, revisar diff y ejecutar pruebas aplicables antes de publicar. Configurar remoto o hacer push solo con autorización expresa y comprobación previa de identidad, destino y secretos.
 
-Estado y decisiones: `memory-bank/PROGRESS.md` y `memory-bank/DECISIONS.md`.
+El backend se ejecuta y prueba de forma independiente desde `backend/`; consultar [`backend/README.md`](backend/README.md). Estado y decisiones: `memory-bank/PROGRESS.md` y `memory-bank/DECISIONS.md`.

@@ -1,3 +1,12 @@
+# Etapa 5A — scaffold FastAPI (validación final; publicación pendiente)
+
+- Scaffold backend independiente con Python 3.13, configuración Pydantic Settings, CORS explícito, OpenAPI configurable y `GET /api/health`.
+- Contrato aprobado y probado: HTTP 200 y JSON exacto `{"status":"ok","service":"pin-cakes-api"}`. Liveness únicamente; no señala preparación de base de datos ni servicios externos.
+- Validación final: 10 pruebas pasaron sin warnings; Ruff pasó; `git diff --check` pasó. Uvicorn real devolvió `/api/health` HTTP 200 con el JSON exacto aprobado; `/docs` HTTP 200 y `/openapi.json` contiene la ruta.
+- Dependencias declaradas en `pyproject.toml`; lock exacto en `backend/requirements.lock`, sin referencia editable a un SHA/remoto. Starlette 1.11.2 marcó el fallback a `httpx` como deprecado y recomienda `httpx2`; se añadió `httpx2` al grupo de desarrollo y se confirmó que elimina el warning y conserva las 10 pruebas.
+- Sin MongoDB/driver, autenticación, pedidos, integración frontend-backend ni cambios al carrito. Para futura persistencia, evaluar PyMongo Async API (`AsyncMongoClient`), aún no implementado.
+- Validación no funcional previa de frontend ejecutada sin cambios: lint y build completados correctamente. Esta auditoría no requiere ni cambia frontend.
+
 # Progreso
 
 ## Etapa actual: 4B — carrito temporal frontend

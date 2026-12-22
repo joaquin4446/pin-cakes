@@ -5,13 +5,13 @@ Construir por etapas una aplicación de repostería con landing, catálogo, soli
 
 ## Stack aprobado
 - Frontend futuro: JavaScript, React, Next.js App Router y JSX; Tailwind CSS instalado localmente con npm y configurado mediante PostCSS para Next.js. No usar Play CDN ni scripts externos de Tailwind.
-- Backend futuro: Python, FastAPI, Pydantic y API REST.
+- Backend: Python, FastAPI, Pydantic y API REST; actualmente solo scaffold independiente Etapa 5A con `GET /api/health`.
 - Persistencia futura: MongoDB; GridFS es la opción inicial para imágenes de referencia y queda sujeta a validación en la fase backend.
 - Roles previstos: `CUSTOMER`, `EMPLOYEE` y `ADMIN`; registro público solo para clientes. El backend es la autoridad para autenticación, autorización y pertenencia de recursos.
 - No instalar dependencias ni conectar servicios sin autorización de la etapa correspondiente.
 
 ## Organización
-`frontend/` contiene la aplicación Next.js y landing comercial de Etapa 3A; `backend/` sigue reservado para una etapa futura. `specs/` contiene requisitos; `docs/`, documentación auxiliar y activos oficiales; `memory-bank/` mantiene contexto, arquitectura, decisiones y progreso; `.agents/rules/` contiene reglas breves por ámbito.
+`frontend/` contiene la aplicación Next.js; `backend/` contiene el scaffold FastAPI independiente Etapa 5A. `specs/` contiene requisitos; `docs/`, documentación auxiliar y activos oficiales; `memory-bank/` mantiene contexto, arquitectura, decisiones y progreso; `.agents/rules/` contiene reglas breves por ámbito.
 
 ## Método de trabajo
 1. Leer este archivo, las reglas aplicables y los documentos pertinentes de `specs/` y `memory-bank/`.

@@ -1,3 +1,11 @@
+# Etapa 5A — backend mínimo
+
+- Adoptar Python 3.13 para el scaffold, con entorno local `.venv`, FastAPI, Pydantic Settings y Pytest/httpx para pruebas.
+- Mantener FastAPI modular pero pequeño (`app/api/routes`, `app/schemas`, `app/core`); el endpoint implementado es solo `GET /api/health` y no señala disponibilidad de dependencias externas.
+- Configurar CORS mediante una lista explícita por entorno, sin wildcard ni credenciales; documentar OpenAPI/Swagger/ReDoc y permitir desactivarlos por configuración.
+- No instalar PyMongo ni conectar servicios en 5A. Para una etapa futura, elegir como primera opción a evaluar la API asíncrona oficial PyMongo `AsyncMongoClient`; comprobar capacidades/compatibilidad requeridas (incluido GridFS) antes de implementar. No adoptar Motor por defecto.
+- Mantener frontend separado: no integrar API ni alterar el carrito temporal.
+
 # Registro de decisiones
 
 ## Aprobadas en Etapa 1 / 1B
