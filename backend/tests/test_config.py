@@ -18,12 +18,30 @@ def test_settings_load_prefixed_environment_values(monkeypatch: pytest.MonkeyPat
     assert [str(origin) for origin in settings.cors_origins] == ["https://shop.example/"]
 
 
+def test_mongodb_configuration_keeps_uri_secret_and_accepts_common_variable_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MONGODB_URI", "mongodb://localhost:27017/private")
+    monkeypatch.setenv("MONGODB_DATABASE", "pin_cakes_test")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.resolved_mongodb_uri.get_secret_value() == "mongodb://localhost:27017/private"
+    assert settings.resolved_mongodb_database == "pin_cakes_test"
+    assert "private" not in repr(settings)
+
+
+def test_mongodb_timeout_is_bounded() -> None:
+    with pytest.raises(ValidationError):
+        Settings(mongodb_timeout_ms=50, _env_file=None)
+
+
 def test_settings_reject_invalid_environment() -> None:
     with pytest.raises(ValidationError):
         Settings(environment="staging", _env_file=None)  # type: ignore[arg-type]
 
 
-def test_project_runtime_dependencies_do_not_include_mongodb_driver() -> None:
+def test_project_runtime_dependencies_use_pymongo_not_motor() -> None:
     from importlib.metadata import PackageNotFoundError, metadata
     from pathlib import Path
     try:
@@ -42,6 +60,7 @@ def test_project_runtime_dependencies_do_not_include_mongodb_driver() -> None:
             if "extra ==" not in requirement
         ]
 
-    assert not any(
-        "pymongo" in requirement or "motor" in requirement for requirement in requirements
-    )
+    assert any("pymongo" in requirement for requirement in requirements) or "pymongo" in (
+        Path(__file__).parents[1] / "pyproject.toml"
+    ).read_text(encoding="utf-8").lower()
+    assert not any("motor" in requirement for requirement in requirements)

@@ -1,9 +1,20 @@
-# Etapa 5A — backend mínimo
+# Etapa 5B — persistencia de catálogo sintético
+
+- Adoptar PyMongo Async oficial (`pymongo.AsyncMongoClient`), no Motor, para el catálogo; cliente de una instancia por FastAPI app en lifespan, cerrado en shutdown.
+- Mantener health exacto como liveness independiente de Mongo y no exigir ping en startup; health no se degrada porque DB no esté.
+- Traducir errores de DB del catálogo a HTTP 503 genérico; nunca incluir URI, servidor o excepción interna.
+- Exponer solo GET público de categorías activas y productos disponibles, con filtro por slug validado, límite máximo 100 y detalle por slug/404.
+- ObjectId se mantiene dentro de Mongo y se convierte explícitamente a string en API. Schemas Pydantic filtran documentos BSON y validan slug, currency/price, estados y timestamp timezone-aware.
+- Las colecciones demo tienen índices únicos por slug. Seed explícito usa upsert, cuenta inserts/updates, nunca borra documentos y requiere loopback, ambiente no productivo y DB con sufijo `_demo`, `_dev` o `_test`.
+- La data de seed replica valores exclusivamente sintéticos del frontend; moneda, precios, popularidad y fechas no se consideran comerciales.
+- Repositorios simples separados de rutas/schemas; dependencia FastAPI inyectable para pruebas. Next.js sigue desconectado.
+
+# Etapa 5A — backend mínimo (decisiones mantenidas)
 
 - Adoptar Python 3.13 para el scaffold, con entorno local `.venv`, FastAPI, Pydantic Settings y Pytest/httpx para pruebas.
-- Mantener FastAPI modular pero pequeño (`app/api/routes`, `app/schemas`, `app/core`); el endpoint implementado es solo `GET /api/health` y no señala disponibilidad de dependencias externas.
+- Mantener FastAPI modular pero pequeño (`app/api/routes`, `app/schemas`, `app/core`); el endpoint de liveness es `GET /api/health` y no señala disponibilidad de dependencias externas.
 - Configurar CORS mediante una lista explícita por entorno, sin wildcard ni credenciales; documentar OpenAPI/Swagger/ReDoc y permitir desactivarlos por configuración.
-- No instalar PyMongo ni conectar servicios en 5A. Para una etapa futura, elegir como primera opción a evaluar la API asíncrona oficial PyMongo `AsyncMongoClient`; comprobar capacidades/compatibilidad requeridas (incluido GridFS) antes de implementar. No adoptar Motor por defecto.
+- La prohibición de instalar driver solo aplicó a 5A; Stage 5B aprueba PyMongo Async para el catálogo, no GridFS.
 - Mantener frontend separado: no integrar API ni alterar el carrito temporal.
 
 # Registro de decisiones

@@ -1,6 +1,6 @@
-# Pin Cakes API (Etapa 5A)
+# Pin Cakes API (Etapa 5B)
 
-Scaffold independiente de FastAPI, Python 3.13 y Pydantic. En esta etapa solo existe un endpoint de liveness; no se conecta a MongoDB ni al frontend.
+API independiente de FastAPI, Python 3.13, Pydantic y PyMongo Async. Implementa liveness y lectura pública del catálogo sintético. El frontend no está conectado a esta API.
 
 ## Preparación (Windows / PowerShell)
 
@@ -14,7 +14,7 @@ python -m pip install -r requirements.lock
 python -m pip install --no-deps -e .
 ```
 
-`requirements.lock` fija las versiones resueltas probadas (incluidas pytest, httpx y Ruff) para el entorno Python de esta etapa. `pyproject.toml` conserva los rangos de compatibilidad declarados del proyecto. El último comando instala el paquete editable sin cambiar las versiones ya fijadas en el lockfile.
+`requirements.lock` fija las versiones resueltas probadas, incluido `pymongo` (que incluye la API asíncrona oficial `AsyncMongoClient`). `pyproject.toml` conserva los rangos de compatibilidad. El último comando instala el paquete editable sin modificar el lock.
 
 ## Ejecutar
 
@@ -29,9 +29,19 @@ python -m uvicorn app.main:app --reload
 
 El endpoint devuelve `{"status":"ok","service":"pin-cakes-api"}`. Es una señal de liveness del proceso, no una comprobación de preparación de base de datos ni de servicios externos.
 
+Rutas públicas de catálogo:
+
+- `GET /api/categories`: categorías activas.
+- `GET /api/products?category=tortas&limit=50`: productos disponibles; `limit` entre 1 y 100. `category` es un slug opcional.
+- `GET /api/products/{slug}`: detalle por slug únicamente para productos disponibles; devuelve 404 si no existe o no está disponible.
+
+Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/health` se mantiene 200 sin consultar Mongo.
+
 ## Configuración
 
 Pydantic Settings lee variables `PINCAKES_*` del entorno y un `.env` local opcional (no versionado). Copiar `.env.example` como `.env` para personalizar valores locales. Orígenes CORS se expresan como arreglo JSON. La lista por defecto solo autoriza `http://localhost:3000`; métodos y headers permitidos son explícitos y no se permiten credenciales CORS. OpenAPI y las UIs de documentación se pueden deshabilitar con `PINCAKES_DOCS_ENABLED=false`.
+
+MongoDB se configura con `PINCAKES_MONGODB_URI`, `PINCAKES_MONGODB_DATABASE` y `PINCAKES_MONGODB_TIMEOUT_MS`; también se reconocen `MONGODB_URI` y `MONGODB_DATABASE`. La URI es secreta y nunca se imprime. El valor de ejemplo apunta solo a loopback y a `pin_cakes_catalog_demo`; para uso seguro usa una base local no productiva. El cliente `AsyncMongoClient` se crea una vez por aplicación y se cierra en el lifespan. No se hace ping obligatorio al iniciar, por lo que health sigue funcionando cuando Mongo no existe; las operaciones del catálogo fallan de forma controlada.
 
 ## Pruebas
 
@@ -39,8 +49,18 @@ Pydantic Settings lee variables `PINCAKES_*` del entorno y un `.env` local opcio
 python -m pytest
 ```
 
-Las pruebas cubren el contrato Pydantic/HTTP/OpenAPI de salud, la app exportada, UIs, configuración y CORS. Se usa `httpx2` con el `TestClient` de Starlette. Ningún driver o código de MongoDB forma parte del scaffold.
+Las pruebas cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, 404 y 503 sin requerir MongoDB real. Se usa `httpx2` con el `TestClient` de Starlette. La integración contra un servidor Mongo real **no se ha ejecutado**. Se verificó el rechazo del seed en producción; un intento inicial con la URI local por defecto terminó en timeout porque no respondió un servidor en `127.0.0.1:27017`.
 
-## Límites de 5A
+## Cargar catálogo sintético
 
-No hay cliente/servicio/driver MongoDB, modelos de persistencia, autenticación, pedidos, uploads, catálogo persistente ni integración con Next.js. Para una etapa futura, la decisión técnica inicial es evaluar la API asíncrona oficial de PyMongo (`pymongo.AsyncMongoClient`) dentro del lifespan de FastAPI; Motor no se incorpora. Revisar compatibilidad, operación, requisitos de GridFS y pruebas antes de implementar conexión.
+Con MongoDB local ejecutándose y `.env` apuntando a loopback y una base terminada en `_demo`, `_dev` o `_test`:
+
+```powershell
+python -m scripts.seed_catalog
+```
+
+El comando crea índices únicos por slug y un índice de consulta; hace upsert de las categorías/productos demo (marcados `is_demo`) y muestra conteos insertados/actualizados. Es repetible, no elimina colecciones ni documentos ajenos y se niega a ejecutarse en `production`, con hosts no locales o nombres de base que no parezcan de desarrollo/prueba. Los textos/precios/fechas son los mismos valores ficticios del catálogo frontend; no son ofertas comerciales. Los endpoints de lectura filtran `is_demo: true` para no exponer accidentalmente registros ajenos al catálogo sintético.
+
+## Límites de 5B
+
+No se implementan mutaciones/admin, autenticación, pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Los documentos del seed son exclusivamente sintéticos. Las pruebas automatizadas usan fakes; una validación contra una instancia MongoDB real requiere una instancia local de desarrollo y queda separada de la suite unitaria.

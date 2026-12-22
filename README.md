@@ -10,15 +10,15 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 
 ## Tecnologías
 - Frontend implementado: JavaScript, React 19, Next.js 16 App Router, JSX y Tailwind CSS 4 instalado localmente con npm y configurado con PostCSS. Sin Play CDN ni scripts externos. Véase [`frontend/README.md`](frontend/README.md) para comandos, versiones, arquitectura y decisión del bundler.
-- Backend: Python, FastAPI, Pydantic y REST.
-- Datos: MongoDB; GridFS como opción inicial local para imágenes, pendiente de validación en etapa backend.
+- Backend: Python 3.13, FastAPI, Pydantic y REST; la API del catálogo usa PyMongo Async (`AsyncMongoClient`).
+- Datos: MongoDB almacena categorías/productos sintéticos para la Etapa 5B. GridFS para imágenes sigue fuera de alcance y pendiente de validación.
 
-La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. El backend se inicializó en Etapa 5A con `GET /api/health` (`{"status":"ok","service":"pin-cakes-api"}`) como liveness solamente; no hay pedidos, autenticación, checkout, integración frontend-backend ni conexión de base de datos.
+La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. La API backend de Etapa 5B expone lecturas públicas de categorías/productos y mantiene `GET /api/health` (`{"status":"ok","service":"pin-cakes-api"}`) como liveness independiente de Mongo. La integración del frontend con la API no está habilitada ni verificada; no hay pedidos, autenticación ni checkout.
 
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
-backend/        FastAPI mínimo (Etapa 5A; sin MongoDB ni integración)
+backend/        FastAPI + PyMongo Async: catálogo sintético (Etapa 5B; independiente del frontend)
 frontend/       Next.js + Tailwind/PostCSS (Etapas 2, 3A y 3B)
 docs/           documentación auxiliar y activos oficiales
 memory-bank/    contexto, arquitectura, decisiones y progreso
@@ -35,7 +35,7 @@ AGENTS.md       instrucciones generales para agentes
 4A. Detalle de producto y personalización inicial local — **completada y publicada**.
 4B. Carrito temporal frontend con líneas personalizadas — **completada y publicada**.
 5A. Inicialización backend Python/FastAPI/Pydantic — **completada; validada localmente**.
-5B. Diseño y conexión MongoDB.
+5B. Catálogo sintético en MongoDB y API pública de lectura — **implementación en curso; integración Mongo real NOT RUN**.
 6. Persistencia de pedidos e imágenes.
 7. Autenticación, registro y perfiles.
 8. Paneles de cliente, empleado y administrador.

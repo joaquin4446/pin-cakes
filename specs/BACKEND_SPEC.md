@@ -1,7 +1,11 @@
 # Backend Spec
 
 ## Stack y responsabilidad
-Python, FastAPI, Pydantic y API REST. FastAPI será autoridad para identidad, permisos, reglas y pertenencia de recursos; Next.js no puede sustituir verificaciones del backend. Etapa 5A implementa solo `GET /api/health`, con HTTP 200 y cuerpo exacto `{"status":"ok","service":"pin-cakes-api"}`. Es una comprobación de liveness del proceso, no de preparación ni de dependencias externas. No hay conexión a base de datos ni endpoints de dominio.
+Python, FastAPI, Pydantic y API REST. FastAPI será autoridad para identidad, permisos, reglas y pertenencia de recursos; Next.js no puede sustituir verificaciones del backend. Etapa 5A implementó `GET /api/health`, HTTP 200 y cuerpo exacto `{"status":"ok","service":"pin-cakes-api"}`; sigue siendo liveness, no readiness ni verificación de servicios externos. Etapa 5B agrega PyMongo Async (`AsyncMongoClient`) y lectura pública persistente del catálogo sintético mediante `GET /api/categories`, `GET /api/products` y `GET /api/products/{slug}`. No agrega mutaciones.
+
+El contrato 5B limita las rutas a documentos `is_demo: true`. Categorías deben estar activas; productos deben estar disponibles, incluso para detalle por slug. El cliente Mongo pertenece al lifespan de una única app FastAPI, usa timeout acotado, se cierra al apagar y no requiere conexión exitosa al iniciar. Health no accede a Mongo. Errores de DB en catálogo resultan en 503 genérico. Índices únicos de slug se crean por el seed explícito, no por solicitudes públicas. El seed solo permite base de desarrollo/test local con nombre terminado en `_demo`, `_dev` o `_test`, upsert por slug y nunca borra datos.
+
+Los registros del catálogo son inequívocamente sintéticos y replican el frontend demo; MXN, importes, fechas y popularidad son ficticios, no aprobación comercial. La fuente de verdad comercial permanece pendiente.
 
 ## Arquitectura de autenticación propuesta (no implementada)
 - Preferir sesión del lado servidor representada por cookie `HttpOnly`; mantener credenciales/tokens fuera de `localStorage` y del JavaScript accesible a la página. Comparar opciones concretas en la fase backend.

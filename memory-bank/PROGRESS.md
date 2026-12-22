@@ -1,16 +1,23 @@
-# Etapa 5A — scaffold FastAPI (validación final; publicación pendiente)
+# Progreso
+
+## Etapa actual: 5B — catálogo MongoDB (implementación; validación real pendiente)
+- PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
+- Rutas públicas de categorías activas, productos disponibles (filtro/capacidad limitada) y detalle disponible; health permanece independiente de Mongo.
+- Seed idempotente con upsert, índices y guardas unitarias para loopback, ambiente no productivo y sufijo de base `_demo`, `_dev` o `_test`.
+- Suite backend: 37 pruebas aprobadas. Ruff: aprobado. La suite no se ejecutó contra MongoDB real (**integración NOT RUN**); una ejecución del seed contra su URI local por defecto terminó en timeout de selección porque no respondió un servidor en `127.0.0.1:27017`.
+- Frontend no modificado ni conectado. No hay pedidos, auth, administración, GridFS ni imágenes en alcance.
+
+## Etapa 5A — scaffold FastAPI (completada y publicada)
 
 - Scaffold backend independiente con Python 3.13, configuración Pydantic Settings, CORS explícito, OpenAPI configurable y `GET /api/health`.
 - Contrato aprobado y probado: HTTP 200 y JSON exacto `{"status":"ok","service":"pin-cakes-api"}`. Liveness únicamente; no señala preparación de base de datos ni servicios externos.
 - Validación final: 10 pruebas pasaron sin warnings; Ruff pasó; `git diff --check` pasó. Uvicorn real devolvió `/api/health` HTTP 200 con el JSON exacto aprobado; `/docs` HTTP 200 y `/openapi.json` contiene la ruta.
 - Dependencias declaradas en `pyproject.toml`; lock exacto en `backend/requirements.lock`, sin referencia editable a un SHA/remoto. Starlette 1.11.2 marcó el fallback a `httpx` como deprecado y recomienda `httpx2`; se añadió `httpx2` al grupo de desarrollo y se confirmó que elimina el warning y conserva las 10 pruebas.
-- Sin MongoDB/driver, autenticación, pedidos, integración frontend-backend ni cambios al carrito. Para futura persistencia, evaluar PyMongo Async API (`AsyncMongoClient`), aún no implementado.
+- En 5A quedaron fuera MongoDB/driver, autenticación, pedidos e integración frontend-backend; persistencia de catálogo se autorizó e implementa en 5B.
 - Validación no funcional previa de frontend ejecutada sin cambios: lint y build completados correctamente. Esta auditoría no requiere ni cambia frontend.
 
-# Progreso
-
-## Etapa actual: 4B — carrito temporal frontend
-Estado: implementación y validación completadas; publicación pendiente. El alcance se limita a carrito de demostración en memoria, sin persistencia ni backend. La etapa 4A está completada y publicada en `81710a1c2035ca6c8ce569bb44b6764a35c6c930` (`feat: add Pin Cakes product detail and customization`). Antes se corrigió/publicó la omisión del catálogo demo con `ce5032d6a97595e33b2ca1ebd999ab0c94e20078` (`fix: track Pin Cakes demo product catalog`).
+## Etapa 4B — carrito temporal frontend (completada y publicada)
+El alcance se limita a carrito de demostración en memoria, sin persistencia ni backend. La etapa 4A está completada y publicada en `81710a1c2035ca6c8ce569bb44b6764a35c6c930` (`feat: add Pin Cakes product detail and customization`). Antes se corrigió/publicó la omisión del catálogo demo con `ce5032d6a97595e33b2ca1ebd999ab0c94e20078` (`fix: track Pin Cakes demo product catalog`).
 
 ## Etapas completadas
 - Etapa 1 — inicialización y documentación: commit `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`.

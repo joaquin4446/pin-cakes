@@ -20,7 +20,15 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 Perfil puede vivir embebido en User si ciclo de vida y acceso son simples; mantener separado solo si minimiza acceso/cambios o mejora privacidad. Índice único por `user_id` si colección propia.
 
 ## Product y Category
-Se conserva el contrato original: `Product` mantiene ID, nombre/descripción confirmados, `category_id`, pricing discriminado (importe en unidades menores con moneda ISO-4217 o cotización), `image_refs`, availability y timestamps; `Category` mantiene ID, nombre, slug único y active. Popularidad solo de métrica documentada. No usar float para dinero.
+## Contrato implementado en Etapa 5B (solo catálogo sintético)
+- Mongo mantiene `_id: ObjectId`; las respuestas API exponen `id` hexadecimal como string. BSON no se serializa directamente.
+- `Category`: `slug` único, `name`, `is_active`, `is_demo: true`.
+- `Product`: `slug` único; `name`, `description`, `category_id` como ObjectId ref a Category, `price_amount` entero en unidad menor o `null` para cotización, `currency` ISO-4217 o `null`, `availability` (`available`, `unavailable`, `quote_required`), `created_at` con timezone, `popularity_score` demo, `image: null` y `is_demo: true`.
+- Slugs siguen minúsculas ASCII separadas por guion. `price_amount` y `currency` se definen ambos o ambos son null; una cotización no tiene precio fijo. API filtra productos disponibles y categorías activas.
+- Índices: `category_slug_unique`, `product_slug_unique` y consulta de producto por `category_id`, `availability`, `name`.
+- El seed solo carga registros ficticios alineados con `frontend/src/data/demo-catalog.js`; precios, moneda, popularidad y fechas no son datos aprobados del negocio. No hay imágenes comerciales ni referencias de clientes.
+
+Las entidades de User y CustomerProfile anteriores son conceptuales/no implementadas. Los contratos de Product/Category fuera de la subsección implementada siguen sirviendo de referencia futura; evitar confundirlas con datos comerciales aprobados. No usar float para dinero.
 
 ## Order
 - `id`: ID persistente, público no secuencial recomendado; no sustituye autorización.

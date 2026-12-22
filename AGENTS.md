@@ -5,13 +5,13 @@ Construir por etapas una aplicación de repostería con landing, catálogo, soli
 
 ## Stack aprobado
 - Frontend futuro: JavaScript, React, Next.js App Router y JSX; Tailwind CSS instalado localmente con npm y configurado mediante PostCSS para Next.js. No usar Play CDN ni scripts externos de Tailwind.
-- Backend: Python, FastAPI, Pydantic y API REST; actualmente solo scaffold independiente Etapa 5A con `GET /api/health`.
-- Persistencia futura: MongoDB; GridFS es la opción inicial para imágenes de referencia y queda sujeta a validación en la fase backend.
+- Backend: Python, FastAPI, Pydantic y API REST; Etapa 5B incorpora lectura pública de catálogo y MongoDB mediante PyMongo Async (`AsyncMongoClient`). `GET /api/health` sigue siendo liveness independiente.
+- Persistencia: MongoDB para categorías/productos sintéticos en Etapa 5B. GridFS para imágenes de referencia queda fuera de alcance y sujeto a validación futura.
 - Roles previstos: `CUSTOMER`, `EMPLOYEE` y `ADMIN`; registro público solo para clientes. El backend es la autoridad para autenticación, autorización y pertenencia de recursos.
 - No instalar dependencias ni conectar servicios sin autorización de la etapa correspondiente.
 
 ## Organización
-`frontend/` contiene la aplicación Next.js; `backend/` contiene el scaffold FastAPI independiente Etapa 5A. `specs/` contiene requisitos; `docs/`, documentación auxiliar y activos oficiales; `memory-bank/` mantiene contexto, arquitectura, decisiones y progreso; `.agents/rules/` contiene reglas breves por ámbito.
+`frontend/` contiene la aplicación Next.js; `backend/` contiene el servicio FastAPI de Etapa 5B, todavía independiente del frontend. `specs/` contiene requisitos; `docs/`, documentación auxiliar y activos oficiales; `memory-bank/` mantiene contexto, arquitectura, decisiones y progreso; `.agents/rules/` contiene reglas breves por ámbito.
 
 ## Método de trabajo
 1. Leer este archivo, las reglas aplicables y los documentos pertinentes de `specs/` y `memory-bank/`.
@@ -30,4 +30,4 @@ No versionar secretos, `.env`, dumps de bases de datos, datos personales, pedido
 El logo oficial del estudiante es la referencia principal y debe preservarse sin modificar. El archivo encontrado se conserva en `docs/assets/logo/pincakes-logo.png`; consultar `docs/ASSETS.md`. Los tonos indicados en `specs/FRONTEND_SPEC.md` son propuesta inicial, revisable.
 
 ## Límite de etapa
-La Etapa 3A (completada) cubrió la landing. La Etapa 3B autoriza una página de catálogo únicamente frontend con datos sintéticos claramente identificados, búsqueda, filtros y ordenamiento. No representa productos/precios/disponibilidad demo como ofertas reales, ni publica sin aviso destacado. No implementar detalle funcional, carrito, pedidos reales, endpoints, backend, conexión a MongoDB, autenticación ni paneles. La plataforma todavía no recibe ni guarda solicitudes. Trabajar por etapas aprobadas, mantener commits frecuentes y validar antes de publicar. No incluir cobros en línea en el MVP.
+La Etapa 3A cubrió la landing y 3B el catálogo frontend sintético. Las Etapas 4A/4B añadieron detalle conceptual y carrito temporal. La Etapa 5A creó FastAPI/liveness y 5B autoriza MongoDB con PyMongo Async para persistir datos sintéticos, endpoints públicos de lectura y un seed local repetible protegido. No implementar pedidos, autenticación, administración, pagos, imágenes/GridFS ni integración frontend-backend hasta autorización de etapa. Los datos demo nunca son ofertas reales; no presentar precios/moneda como aprobados. Mantener commits revisables, validar antes de publicar y no usar force push.

@@ -5,12 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pin-cakes-api"
 version = "0.1.0"
-description = "Minimal FastAPI backend scaffold for Pin Cakes"
+description = "Pin Cakes FastAPI catalog API with MongoDB persistence"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi>=0.115,<1.0",
     "pydantic-settings>=2.7,<3.0",
+    "pymongo>=4.13,<5.0",
     "uvicorn[standard]>=0.34,<1.0",
 ]
 
@@ -21,7 +22,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "scripts*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
