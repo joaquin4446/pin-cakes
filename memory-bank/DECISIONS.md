@@ -42,6 +42,18 @@
 | Se conserva `noindex, nofollow` | Contenido de negocio y condiciones de lanzamiento aún en desarrollo; no hay dominio confirmado. |
 | El recorrido de solicitud es informativo e indica que el sistema futuro aún no recibe ni guarda pedidos | Evita falsa expectativa de persistencia sin backend. |
 
+## Decisiones de implementación — Etapa 3B
+
+| Decisión | Motivo / condición |
+|---|---|
+| Catálogo en `/productos` con controles de cliente mínimos y datos/consulta renderizados en Server Components | El servidor puede producir el estado inicial rastreable; la UI solo hidrata búsqueda, categoría y orden, sin servicio ni estado global. |
+| Estado de filtros reflejado en `searchParams` (`categoria`, `buscar`, `orden`) mediante App Router | Permite compartir/restaurar filtros con historial de URL; valores desconocidos se normalizan a defaults. Se omiten defaults al actualizar. |
+| Datos en `src/data/demo-catalog.js`, separados de `src/lib/catalog.js` y UI | Marca explícitamente el límite demo y hace que filtrado/ordenamiento sea puro y reemplazable por adaptador/API futura. |
+| Mostrar nombres/importes/estado sintéticos solo junto a aviso destacado de que no son ofertas | No existe catálogo confirmado. Fechas y popularidad también son valores de prueba, no métricas/ventas comerciales. |
+| Precios demo modelados como entero en unidad menor y moneda `MXN`; cotización como `null` | Sigue conceptualmente el contrato Product y evita float. `MXN` y montos son ficticios, no confirmación de moneda ni precio de negocio. |
+| Búsqueda normalizada sin tildes, case ni espacios repetidos; orden numérico/fecha con desempate por ID y sin mutar entrada | Resultado predecible en datos demo, estable para pruebas y compatible con requerimientos. |
+| Suite `node --test` para las funciones puras; no se agrega framework de pruebas | Cobertura suficiente para funciones de datos sin costo de dependencia. |
+
 ## Decisiones pendientes
 - Pedido de invitado frente a requisito de cuenta.
 - Método exacto de sesión, dominios, proxy y despliegue; estrategia CSRF/CORS.

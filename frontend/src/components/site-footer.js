@@ -10,7 +10,7 @@ export default function SiteFooter() {
           <Link
             aria-label="Pin Cakes — volver al inicio"
             className="inline-flex items-center gap-3 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-            href="#inicio"
+            href="/#inicio"
           >
             <Image
               alt=""

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 const processSteps = [
   {
@@ -88,9 +89,9 @@ export function HeroSection() {
             creación personalizada.
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <a className="button-primary" href="#categorias">
-              Explorar categorías <span aria-hidden="true">↓</span>
-            </a>
+            <Link className="button-primary" href="/productos">
+              Explorar productos <span aria-hidden="true">↓</span>
+            </Link>
             <a className="button-secondary" href="#pedidos">
               Sobre pedidos personalizados <span aria-hidden="true">↗</span>
             </a>
@@ -181,6 +182,11 @@ export function CategoriesPreview() {
             </article>
           ))}
         </div>
+        <div className="mt-9 text-center">
+          <Link className="button-secondary" href="/productos">
+            Explorar catálogo demo <span aria-hidden="true">→</span>
+          </Link>
+        </div>
         <p className="mt-6 text-center text-xs leading-5 text-brand-ink/60">
           Los espacios son una vista previa visual; no representan productos ni
           categorías a la venta.
@@ -230,9 +236,9 @@ export function AboutSection() {
             La historia, el equipo y los detalles del negocio se compartirán
             aquí cuando su información esté confirmada.
           </p>
-          <a className="text-link mt-7" href="#por-que-elegirnos">
+          <Link className="text-link mt-7" href="/#por-que-elegirnos">
             Conoce nuestro enfoque <span aria-hidden="true">→</span>
-          </a>
+          </Link>
         </div>
       </div>
     </section>

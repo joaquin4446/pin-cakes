@@ -4,5 +4,6 @@
 - Definir tokens CSS de marca inspirados en `docs/assets/logo/pincakes-logo.png`; los tonos actuales son propuesta y requieren revisión de contraste/aprobación.
 - Separar vistas públicas y protegidas por rol (`CUSTOMER`, `EMPLOYEE`, `ADMIN`); los controles de interfaz mejoran UX, no sustituyen autorización del backend.
 - Usar componentes reutilizables con responsabilidades claras; etiquetas semánticas, idioma español, teclado, contraste y responsive.
-- No inventar productos, precios, testimonios, contactos, logo ni URL. Consultar la especificación y pedir confirmación.
-- Etapa 3A autoriza únicamente landing y navegación por secciones. No simular envío/guardado ni renderizar formularios de pedido. Catálogo funcional, rutas y pantallas de etapas posteriores requieren autorización y contenido comercial verificado.
+- Nunca presentar datos sintéticos como comerciales. Etapa 3B autoriza catálogo demostrativo con banner de aviso visible, precios ficticios y placeholders neutros; no usar el logo como foto de producto.
+- La interfaz de catálogo permite búsqueda/categoría/orden solo en frontend y mediante URL compartible. Sin carrito, botones de compra, formulario de pedido, envío o guardado; el detalle real requiere etapa posterior.
+- Mantener controles etiquetados, teclado, estados de foco, ARIA para resultados y responsive. No inventar contacto ni ruta de backend.

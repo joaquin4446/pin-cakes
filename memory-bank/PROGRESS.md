@@ -1,12 +1,13 @@
 # Progreso
 
-## Etapa actual: 3A — landing comercial responsive
-Estado: landing implementada y validada localmente. Antes de iniciar, se verificó que Etapa 2 estaba publicada en `joaquin4446/pin-cakes`, rama `main`, SHA `104f6a32b895b00bfa734caf7915bfcdeda58f81`. Falta commit 3A y push normal, sin force.
+## Etapa actual: 3B — catálogo demostrativo
+Estado: implementación frontend finalizada y validada; publicación pendiente de commit/push. Al iniciar, rama `main` limpia; SHA local y remoto `28617571b02ba2b97cc64677674b99fd0f048751`, repositorio `joaquin4446/pin-cakes`.
 
 ## Etapas completadas
 - Etapa 1 — inicialización y documentación: commit `12ba8aeabba3c5e24c7cbd2d03f4813691ed1ee7`.
 - Etapa 1B — arquitectura, autenticación y roles documentados: commit `0b42ca5c5e71beb91efaf1cce8ee6b97ab4dc795`.
 - Etapa 2 — frontend base Next.js, React/JavaScript, Tailwind local/PostCSS y landing provisional: commit `104f6a3`, publicado como `origin/main` al comenzar 3A.
+- Etapa 3A — landing comercial responsive: commit `28617571b02ba2b97cc64677674b99fd0f048751`, publicado en `origin/main`.
 
 ## Implementado en Etapa 2
 - Next.js `16.5.3`, React/React DOM `19.3.1`, JavaScript/JSX, App Router en `src/`, ESLint y npm.
@@ -25,6 +26,16 @@ Estado: landing implementada y validada localmente. Antes de iniciar, se verific
 - Tailwind local, tokens actuales, tipografía de sistema, foco visible, skip link y soporte `prefers-reduced-motion`. Sin componentes cliente ni dependencias nuevas.
 - Información pendiente: categorías/productos oficiales, textos e historia definitivos, equipo, fotografías autorizadas, precios/cotización, disponibilidad, entrega, anticipación, contacto, ubicación, horarios y dominio.
 
+## Implementado en Etapa 3B (en validación)
+- Ruta `/productos` reutiliza header/footer; metadata propia en español y `noindex, nofollow` mientras se muestran datos sintéticos.
+- Controles de búsqueda, categoría y orden en `CatalogControls`; desktop presenta categorías laterales y búsqueda/orden sobre resultados, móvil usa un `<details>` compacto.
+- Parámetros `categoria`, `buscar` y `orden` sincronizados con URL mediante `useSearchParams`/`router.replace`; invalidaciones vuelven a `all`/`popularity`.
+- Filtros y búsqueda combinados en utilidades puras `src/lib/catalog.js`; búsqueda ignora mayúsculas/tildes/espacios repetidos. Orden por popularidad demo, precio entero y novedad, con desempate ID y sin mutar la lista.
+- Datos de prueba únicamente en `src/data/demo-catalog.js`, todos con `isDemo`, imagen neutra CSS, categorías estables, precio ficticio en unidades menores enteras (MXN solo como convención demo) o null para cotización. Aviso visible indica que nada son ofertas reales.
+- Tarjetas con categoría, descripción, precio/estado etiquetados como demo; no hay compra, carrito, backend ni pedido.
+- Búsqueda con debounce y controls sincronizados con URL; cambiar categoría/orden conserva la búsqueda ingresada.
+- Pruebas `node --test`: 11 tests pasaron (filtros, búsqueda, tildes, órdenes, precio ausente, combinación, no mutación y URL inválida).
+
 ## Validaciones de Etapa 2
 - `npm run lint` (en `frontend/`): completado, sin errores ni warnings.
 - `npm run build` (Webpack): completado; `/` y `/_not-found` se prerenderizan estáticamente.
@@ -40,5 +51,13 @@ Estado: landing implementada y validada localmente. Antes de iniciar, se verific
 - Menú móvil y navegación a sección probados; sin errores de consola o página durante la inspección.
 - Header/footer y CTAs revisados. No hay formularios, envío de pedidos ni enlaces a páginas no implementadas.
 
-## Próximo paso y límites
-Revisar diff, secretos, estado y exclusión de artefactos; crear `feat: build Pin Cakes responsive landing`, ejecutar `git push origin main` y verificar que SHA local/remoto coincidan. Detenerse al cerrar Etapa 3A. Catálogo requiere categorías y productos confirmados; no implementar filtros/búsqueda, carrito, pedidos, autenticación ni backend.
+## Validación 3B y próximos pasos
+- Revisión final del diff y `git diff --check`: sin errores de whitespace ni hallazgos de secretos en búsqueda heurística del código fuente.
+- `npm --prefix frontend run lint`: completado sin errores ni warnings.
+- `npm --prefix frontend test`: 11/11 tests aprobados.
+- `npm --prefix frontend run build`: build Webpack exitoso; `/productos` dinámico y `/`, `/_not-found` estáticos.
+- `npm --prefix frontend audit`: 0 vulnerabilidades.
+- Navegador en `/productos` a 390/768/1440 px: sin overflow; siete tarjetas iniciales; búsqueda sin resultados; combinación búsqueda/categoría/orden, URL compartible y estado restaurado tras recarga. CTA de landing navega a `/productos`; sin errores de página/consola.
+- Precios mostrados desde enteros en centavos; la tarjeta convierte a unidades principales antes de formatear. Metadata `noindex, nofollow`; aviso de datos sintéticos y ausencia de pedidos visible.
+- Pendiente: crear el commit autorizado `feat: implement Pin Cakes product catalog and filters`, hacer push normal y confirmar igualdad del SHA.
+- El catálogo sigue siendo demostrativo: faltan confirmar productos/precios/fotos/disponibilidad; no implementar detalle de producto, carrito, pedidos, autenticación ni backend en esta etapa.

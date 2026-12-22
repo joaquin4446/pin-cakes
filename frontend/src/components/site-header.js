@@ -12,7 +12,7 @@ export default function SiteHeader() {
         <Link
           aria-label="Pin Cakes — ir al inicio"
           className="flex shrink-0 items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-          href="#inicio"
+          href="/#inicio"
         >
           <Image
             alt=""
