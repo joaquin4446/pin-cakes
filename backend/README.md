@@ -48,11 +48,12 @@ La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confi
 ## Login y sesiones de clientes (Etapa 6B)
 
 - `POST /api/auth/login` exige un `Origin` exacto de la lista configurada y devuelve 401 genérico para email/contraseña inválidos, usuario inexistente o cuenta inactiva. CUSTOMER activo puede iniciar sesión con `email_verified=false`; esto no habilita pedidos ni verifica el correo.
-- La sesión es stateful en Mongo. Se genera un secreto aleatorio de 256 bits; solo se guarda su SHA-256 junto con `user_id`, fechas de creación/expiración y el hash SHA-256 de CSRF. La validez temporal se comprueba en cada solicitud; el índice TTL es solo limpieza eventual.
+- La sesión es stateful en Mongo. Se genera un secreto aleatorio de 256 bits; Mongo guarda su SHA-256, `user_id`, fechas de creación/expiración y SHA-256 del CSRF. El CSRF se deriva de forma determinista del secreto de sesión mediante HMAC-SHA-256 y es estable durante esa sesión; `/me` no lo rota, por lo que no invalida formularios abiertos en otras pestañas. Solo se devuelve al cliente y nunca se almacena en claro. La validez temporal se comprueba en cada solicitud; el índice TTL es solo limpieza eventual.
 - La cookie `pin_cakes_session` es `HttpOnly`, `SameSite=Lax`, `Path=/api` y coincide con la duración de sesión (60 minutos por defecto; ajustable 5–1440). En producción `Secure` es obligatorio; en desarrollo HTTP es falso por defecto.
-- `GET /api/auth/me` carga el estado actual del usuario, devuelve una allowlist y emite un token CSRF nuevo. Sesiones expiradas/revocadas, usuarios ausentes e inactivos responden 401.
+- `GET /api/auth/me` carga el estado actual del usuario y devuelve una allowlist con el token CSRF estable de esa sesión. Sesiones expiradas/revocadas, usuarios ausentes e inactivos responden 401; los cambios de rol se reflejan porque la identidad se consulta en Mongo en cada petición.
 - `POST /api/auth/logout` exige Origin confiable y `X-CSRF-Token` válido, revoca la sesión en Mongo y expira la cookie. Si Mongo falla, devuelve 503 y no declara logout exitoso.
-- Throttling compartido en Mongo: 5 fallos por hash(email + dirección cliente observada) y 50 por dirección en ventana de 15 min; responde 429 con `Retry-After`. La dirección es `request.client.host`; no se confía en `X-Forwarded-For`. Los contadores se guardan bajo claves hash y usan TTL para limpieza.
+- Throttling compartido en Mongo: 5 fallos por email normalizado (independiente de IP) y 50 por dirección cliente observada en ventana de 15 min; claves separadas y hasheadas, actualizadas atómicamente con pipeline Mongo. Responde 429 con `Retry-After`; al autenticar se limpia solo el contador de cuenta, nunca el de IP. La dirección es `request.client.host`; no se confía en `X-Forwarded-For`. TTL es solo para limpieza eventual.
+- Usuarios inexistentes se verifican contra un hash Argon2 válido dummy con el mismo camino costoso, y el cómputo Argon2 se ejecuta fuera del event loop; respuestas de credenciales permanecen genéricas.
 - Dependencias reutilizables permiten consultar identidad, exigir usuario activo, rol CUSTOMER/EMPLOYEE/ADMIN, validar CSRF y Origin. No se crean cuentas privilegiadas ni rutas administrativas en 6B.
 - CORS usa lista exacta de orígenes, habilita credenciales y permite `X-CSRF-Token`; nunca combinar wildcard con credenciales. Next.js todavía no consume estas rutas ni integra formularios.
 
@@ -74,7 +75,7 @@ MongoDB se configura con `PINCAKES_MONGODB_URI`, `PINCAKES_MONGODB_DATABASE` y `
 python -m pytest
 ```
 
-Las pruebas cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, registro/hash/duplicados, 404 y 503 sin requerir MongoDB real. Se usa `httpx2` con el `TestClient` de Starlette. La integración Mongo real debe validarse manualmente en una base local `_test` exclusiva, sin borrar bases/colecciones ni tocar el catálogo; la suite pytest con fakes no inicia Mongo real.
+Las pruebas pytest cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, registro/hash/duplicados, sesión/CSRF, throttling, rol dinámico, 404 y 503. Se usa `httpx2` con el `TestClient` de Starlette; estas pruebas no sustituyen una validación HTTP de Mongo real. Para la validación manual, usar una base local nueva terminada en `_test`, registrar únicamente usuarios sintéticos y borrar solo los datos creados por la prueba. La suite pytest con fakes no inicia Mongo real.
 
 ## Cargar catálogo sintético
 

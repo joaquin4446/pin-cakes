@@ -4,6 +4,9 @@ from pwdlib import PasswordHash
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
 
 password_hasher = PasswordHash.recommended()
+# A valid Argon2 hash ensures unknown accounts take the same expensive
+# verification path as existing accounts.
+DUMMY_PASSWORD_HASH = password_hasher.hash("pin-cakes-nonexistent-account-dummy")
 
 
 def hash_password(password: str) -> str:

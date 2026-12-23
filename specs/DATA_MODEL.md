@@ -17,8 +17,8 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 - `is_active=true` es el estado inicial, no equivale a verificación ni a una sesión autenticada. `updated_at` se incorpora al crear usuarios en 6B; registros históricos no se migran automáticamente.
 
 ## Session y AuthRateLimit implementados en Etapa 6B
-- `Session`: `token_hash` SHA-256 único, `csrf_hash` SHA-256, `user_id`, `created_at`, `expires_at`. Tokens secretos no se guardan en claro. Cada consulta valida `expires_at > now`; TTL solo limpia registros vencidos.
-- `AuthRateLimit`: `_id` determinista hash con dimensión, contador, `window_started_at`, `expires_at`; índice TTL para limpieza. Las dimensiones email/origen no se guardan en claro.
+- `Session`: `token_hash` SHA-256 único, `csrf_hash` SHA-256, `user_id`, `created_at`, `expires_at`. El token CSRF se deriva con HMAC-SHA-256 del secreto de sesión y es estable durante su vida. Tokens secretos no se guardan en claro. Cada consulta valida `expires_at > now`; TTL solo limpia registros vencidos.
+- `AuthRateLimit`: `_id` determinista hash de dimensión y valor, contador, `window_started_at`, `expires_at`; índice TTL para limpieza. Email e IP se limitan en dimensiones independientes y no se guardan en claro; un login exitoso no elimina el presupuesto compartido de IP.
 - Login permite usuarios CUSTOMER activos no verificados, pero `email_verified` sigue siendo falso y no implica autorización de pedidos.
 
 ## CustomerProfile

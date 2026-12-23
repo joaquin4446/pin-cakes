@@ -7,15 +7,15 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
 from app.api.dependencies import AuthContextDep, get_database, require_csrf, require_trusted_origin
-from app.core.passwords import hash_password, verify_password
+from app.core.passwords import DUMMY_PASSWORD_HASH, hash_password, verify_password
 from app.repositories.sessions import (
     MAX_FAILURES,
     clear_login_failures,
     create_session,
+    csrf_token_for_session,
     get_login_failure_count,
-    increment_login_failure,
-    issue_csrf_token,
     login_rate_key,
+    record_login_failure,
     revoke_session,
 )
 from app.repositories.users import EmailAlreadyRegistered, create_customer, public_customer
@@ -112,23 +112,13 @@ async def login(
     require_trusted_origin(request)
     settings = request.app.state.settings
     client_address = _client_address(request)
-    account_key = login_rate_key("account_origin", f"{payload.email}|{client_address}")
-    origin_key = login_rate_key("origin", client_address)
+    account_key = login_rate_key("account", str(payload.email).strip().lower())
+    ip_key = login_rate_key("ip", client_address)
     try:
         account_count, account_started = await get_login_failure_count(database, account_key)
-        origin_count, origin_started = await get_login_failure_count(database, origin_key)
-        if account_count >= MAX_FAILURES or origin_count >= 50:
-            started = account_started if account_count >= MAX_FAILURES else origin_started
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many login attempts",
-                headers={"Retry-After": str(_retry_after(started))},
-            )
-
-        account_count, account_started = await increment_login_failure(database, account_key)
-        origin_count, origin_started = await increment_login_failure(database, origin_key)
-        if account_count > MAX_FAILURES or origin_count > 50:
-            started = account_started if account_count > MAX_FAILURES else origin_started
+        ip_count, ip_started = await get_login_failure_count(database, ip_key)
+        if account_count >= MAX_FAILURES or ip_count >= 50:
+            started = account_started if account_count >= MAX_FAILURES else ip_started
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many login attempts",
@@ -136,15 +126,27 @@ async def login(
             )
 
         user = await database["users"].find_one({"email": str(payload.email)})
-        password_hash = user.get("password_hash", "") if user else ""
+        password_hash = user.get("password_hash", DUMMY_PASSWORD_HASH) if user else DUMMY_PASSWORD_HASH
         # Missing users still take the password-verification path to reduce enumeration timing.
         valid_password = await asyncio.to_thread(verify_password, payload.password, password_hash)
         if user is None or not user.get("is_active", False) or not valid_password:
+            account_count, account_started = await record_login_failure(database, account_key)
+            ip_count, ip_started = await record_login_failure(database, ip_key)
+            if account_count > MAX_FAILURES or ip_count > 50:
+                started = account_started if account_count > MAX_FAILURES else ip_started
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many login attempts",
+                    headers={"Retry-After": str(_retry_after(started))},
+                )
             raise _failed_login()
         if user.get("role") not in {"CUSTOMER", "EMPLOYEE", "ADMIN"}:
+            await record_login_failure(database, account_key)
+            await record_login_failure(database, ip_key)
             raise _failed_login()
 
-        await clear_login_failures(database, [account_key, origin_key])
+        # Keep the IP budget shared across accounts even after successful auth.
+        await clear_login_failures(database, [account_key])
         token, csrf_token, _session = await create_session(
             database,
             user["_id"],
@@ -165,14 +167,7 @@ async def login(
 
 @router.get("/me", response_model=AuthIdentity)
 async def get_me(context: AuthContextDep) -> dict:
-    try:
-        csrf_token = await issue_csrf_token(context["database"], context["session"]["_id"])
-    except (PyMongoError, TimeoutError, OSError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is temporarily unavailable",
-            headers={"Retry-After": "5"},
-        ) from exc
+    csrf_token = csrf_token_for_session(context["token"])
     return _public_identity(context["user"], csrf_token)
 
 

@@ -27,6 +27,12 @@
 - Índice creado idempotentemente durante registro para no acoplar startup/health a Mongo.
 - Fuera de etapa: login, sesión/cookie/token, verificación/email, recuperación, perfiles, frontend y operaciones privilegiadas.
 
+## Etapa 6B.1 — hardening de autenticación
+- Throttling Mongo con clave separada de email normalizado y de IP observada; cada contador solo registra credenciales fallidas, updates atómicos; éxito limpia email pero conserva el contador IP (5 por email/15 min, 50 por IP/15 min).
+- CSRF synchronizer estable, derivado con HMAC-SHA-256 del secreto aleatorio de sesión; Mongo conserva solo hash. `/me` repite el mismo token durante la sesión para no invalidar otras pestañas.
+- Cuenta inexistente verifica hash Argon2id válido dummy y ejecuta el trabajo de hash en `asyncio.to_thread`; mensajes siguen genéricos.
+- Autorización se consulta usando usuario/rol actual de Mongo, y pruebas cubren rol cambiante. No se implementa cliente Next ni flujos fuera de backend.
+
 ## Aprobadas en Etapa 1 / 1B
 
 | Decisión | Motivo / condición |

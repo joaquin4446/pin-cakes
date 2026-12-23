@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 
 from bson import ObjectId
+from fastapi import Depends
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_database
+from app.api.dependencies import get_database, require_roles
 from app.core.config import Settings
-from app.core.passwords import hash_password
+from app.core.passwords import DUMMY_PASSWORD_HASH, hash_password
 from app.main import create_app
+from app.repositories.sessions import csrf_token_for_session, login_rate_key
 
 
 class FakeCollection:
@@ -116,6 +118,7 @@ def setup_client() -> tuple[TestClient, FakeDatabase, dict[str, Any]]:
 
 
 ORIGIN = "http://localhost:3000"
+AdminUserDep = Annotated[dict[str, Any], Depends(require_roles("ADMIN"))]
 
 
 def test_login_me_and_logout_revoke_session_and_rotate_csrf() -> None:
@@ -139,7 +142,7 @@ def test_login_me_and_logout_revoke_session_and_rotate_csrf() -> None:
         stored = database["sessions"].documents[0]
         assert stored["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
         assert token not in str(stored)
-        assert login.json()["csrf_token"] not in str(stored)
+        assert stored["csrf_hash"] == hashlib.sha256(login.json()["csrf_token"].encode()).hexdigest()
         assert stored["user_id"] == user["_id"]
         assert stored["expires_at"] > datetime.now(UTC)
 
@@ -147,7 +150,8 @@ def test_login_me_and_logout_revoke_session_and_rotate_csrf() -> None:
         assert me.status_code == 200
         assert me.json()["id"] == str(user["_id"])
         csrf = me.json()["csrf_token"]
-        assert csrf != login.json()["csrf_token"]
+        assert csrf == login.json()["csrf_token"]
+        assert client.get("/api/auth/me").json()["csrf_token"] == csrf
 
         no_csrf = client.post("/api/auth/logout", headers={"Origin": ORIGIN})
         assert no_csrf.status_code == 403
@@ -207,6 +211,75 @@ def test_login_rate_limit_is_shared_and_returns_retry_after() -> None:
     assert database["auth_rate_limits"].documents
 
 
+def test_successful_login_clears_account_budget_but_keeps_ip_budget() -> None:
+    client, database, _user = setup_client()
+    account_key = login_rate_key("account", "ada@example.com")
+    ip_key = login_rate_key("ip", "testclient")
+    with client:
+        for _ in range(2):
+            assert client.post(
+                "/api/auth/login",
+                headers={"Origin": ORIGIN},
+                json={"email": "ada@example.com", "password": "bad password value"},
+            ).status_code == 401
+        response = client.post(
+            "/api/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+    assert response.status_code == 200
+    records = {record["_id"]: record for record in database["auth_rate_limits"].documents}
+    assert account_key not in records
+    assert records[ip_key]["count"] == 2
+
+
+def test_failed_attempt_account_counter_is_shared_across_ip_dimensions() -> None:
+    client, database, _user = setup_client()
+    with client:
+        # A number of bad attempts to one account consumes its account budget.
+        for _ in range(5):
+            assert client.post(
+                "/api/auth/login",
+                headers={"Origin": ORIGIN},
+                json={"email": "ada@example.com", "password": "bad password value"},
+            ).status_code == 401
+        # The next request is rejected before credential verification.
+        response = client.post(
+            "/api/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+    assert response.status_code == 429
+    account_key = login_rate_key("account", "ada@example.com")
+    assert any(record["_id"] == account_key for record in database["auth_rate_limits"].documents)
+
+
+def test_unknown_account_uses_valid_dummy_argon2_hash(monkeypatch) -> None:
+    client, _database, _user = setup_client()
+    verified_hashes: list[str] = []
+
+    def verify(password: str, password_hash: str) -> bool:
+        verified_hashes.append(password_hash)
+        return False
+
+    monkeypatch.setattr("app.api.routes.auth.verify_password", verify)
+    with client:
+        response = client.post(
+            "/api/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"email": "missing@example.com", "password": "a long enough password"},
+        )
+    assert response.status_code == 401
+    assert verified_hashes == [DUMMY_PASSWORD_HASH]
+    assert DUMMY_PASSWORD_HASH.startswith("$argon2")
+
+
+def test_csrf_token_is_bound_to_session_secret() -> None:
+    first = csrf_token_for_session("session-secret-one")
+    assert first == csrf_token_for_session("session-secret-one")
+    assert first != csrf_token_for_session("session-secret-two")
+
+
 def test_login_requires_origin_even_when_cors_is_not_involved() -> None:
     client, _database, _user = setup_client()
     with client:
@@ -234,6 +307,33 @@ def test_current_identity_rejects_expired_session_and_inactive_user() -> None:
         user["is_active"] = False
         database["users"].documents[0]["is_active"] = False
         assert client.get("/api/auth/me").status_code == 401
+
+
+def test_current_identity_reflects_role_changes_from_database() -> None:
+    client, database, user = setup_client()
+    @client.app.get("/api/test/admin-only")
+    async def admin_only(current_user: AdminUserDep) -> dict:
+        return {"id": str(current_user["_id"]), "role": current_user["role"]}
+
+    with client:
+        login = client.post(
+            "/api/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+        assert login.status_code == 200
+        assert client.get("/api/test/admin-only").status_code == 403
+        user["role"] = "EMPLOYEE"
+        database["users"].documents[0]["role"] = "EMPLOYEE"
+        assert client.get("/api/test/admin-only").status_code == 403
+        user["role"] = "ADMIN"
+        database["users"].documents[0]["role"] = "ADMIN"
+        authorized = client.get("/api/test/admin-only")
+        current = client.get("/api/auth/me")
+    assert authorized.status_code == 200
+    assert authorized.json()["role"] == "ADMIN"
+    assert current.status_code == 200
+    assert current.json()["role"] == "ADMIN"
 
 
 def test_current_identity_returns_503_when_mongo_is_unavailable() -> None:

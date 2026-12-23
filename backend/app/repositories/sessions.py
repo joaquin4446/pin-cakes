@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+from base64 import urlsafe_b64encode
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -28,7 +29,7 @@ async def create_session(
         [("expires_at", ASCENDING)], expireAfterSeconds=0, name="session_expiry_ttl"
     )
     token = secrets.token_urlsafe(32)
-    csrf_token = secrets.token_urlsafe(32)
+    csrf_token = csrf_token_for_session(token)
     now = datetime.now(UTC)
     document = {
         "token_hash": _digest(token),
@@ -52,12 +53,12 @@ async def revoke_session(database: AsyncDatabase, token: str) -> None:
     await database["sessions"].delete_one({"token_hash": _digest(token)})
 
 
-async def issue_csrf_token(database: AsyncDatabase, session_id: Any) -> str:
-    token = secrets.token_urlsafe(32)
-    await database["sessions"].update_one(
-        {"_id": session_id}, {"$set": {"csrf_hash": _digest(token)}}
+def csrf_token_for_session(session_token: str) -> str:
+    """Derive a stable, session-bound CSRF token without persisting it in plaintext."""
+    digest = hmac.digest(
+        session_token.encode("utf-8"), b"pin-cakes:csrf-token:v1", "sha256"
     )
-    return token
+    return urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
 def csrf_token_matches(session: dict[str, Any], token: str) -> bool:

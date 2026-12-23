@@ -17,10 +17,11 @@ Los registros del catálogo son inequívocamente sintéticos y replican el front
 
 ## Etapa 6B implementada: autenticación y sesión inicial
 - `POST /auth/login` exige `Origin` exacto permitido; 401 genérico para credenciales inválidas, usuario inexistente e inactivo. Verifica Argon2id fuera del event loop. CUSTOMER activo puede entrar aun con `email_verified=false`; esto no concede permiso de pedidos.
-- Sesión stateful Mongo: secreto CSPRNG de 256 bits; cookie `HttpOnly`, `SameSite=Lax`, `Path=/api`; `Secure` obligatorio en producción. Mongo almacena hashes SHA-256 del secreto de sesión y CSRF, no los tokens en claro. Expiración server-side; TTL solo limpia.
-- `GET /auth/me` lee sesión y usuario actuales en cada llamada, devuelve allowlist y emite token CSRF nuevo. Inactivos/ausentes y sesiones expiradas/revocadas devuelven 401.
+- Sesión stateful Mongo: secreto CSPRNG de 256 bits; cookie `HttpOnly`, `SameSite=Lax`, `Path=/api`; `Secure` obligatorio en producción. Mongo almacena SHA-256 del secreto de sesión y del CSRF, no los tokens en claro. El token CSRF se deriva establemente con HMAC-SHA-256 del secreto de sesión; `/me` lo devuelve sin rotarlo. Expiración server-side; TTL solo limpia.
+- `GET /auth/me` lee sesión y usuario actuales en cada llamada y devuelve allowlist. Inactivos/ausentes y sesiones expiradas/revocadas devuelven 401; cualquier cambio vigente de rol se refleja al consultar el usuario.
 - `POST /auth/logout` exige Origin y `X-CSRF-Token`, revoca Mongo antes de responder 204 y expira cookie. Error de DB produce 503.
-- Rate limits compartidos en Mongo, 5 fallos por hash(email + dirección cliente observada) y 50 por dirección en ventana de 15 min, respuesta 429/`Retry-After`; recuperación tras ventana y TTL de limpieza. No confiar en `X-Forwarded-For` sin proxy confiable configurado.
+- Rate limits compartidos en Mongo: 5 fallos por email normalizado y 50 por dirección cliente observada, con claves separadas y hasheadas, ventana de 15 min, actualización atómica pipeline, respuesta 429/`Retry-After`; éxito limpia solo cuenta, no IP. No confiar en `X-Forwarded-For` sin proxy confiable configurado.
+- Para email inexistente se verifica un hash Argon2 válido dummy en el mismo worker thread que el camino normal, para reducir diferencias de temporización.
 - CORS conserva lista exacta, habilita credentials y `X-CSRF-Token`; no wildcard con credentials. Dependencias iniciales de usuario activo y roles disponibles, sin bootstrap privilegiado ni endpoints admin. Next.js aún no está integrado.
 - Para nuevos usuarios se guarda `updated_at` junto a `created_at`; registros históricos no se migran automáticamente.
 

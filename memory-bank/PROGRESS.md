@@ -18,9 +18,15 @@
 - Commit de integración 5C publicado en `main`; se registra el cierre y no se inicia una etapa posterior.
 - No se incluyen pedidos, autenticación, pagos, administración, storage ni imágenes.
 
-## Etapa actual: 6B — login, sesión y controles iniciales (en implementación)
-- 6A permanece cerrada y publicada. 6B se limita al backend: login, sesión Mongo revocable, `/me`, logout, CSRF, rate limiting y dependencias iniciales de autorización.
-- No iniciar formularios Next.js ni pedidos, verificación/recuperación de email o administración en esta etapa.
+## Etapa actual: 6B.1 — hardening previo a integración de autenticación (completada)
+- Alcance: hardening y documentación de backend; frontend de autenticación permanece fuera.
+- Throttling cuenta/IP con claves Mongo independientes, SHA-256 determinista y pipeline atómico: hasta 5 fallos/email y 50/IP en 15 min; un éxito elimina solo la clave de cuenta, no la de IP.
+- CSRF estable ligado a secreto de sesión (HMAC-SHA-256 derivado; Mongo guarda solo hash), repetible entre respuestas `/me` y pestañas.
+- Login de usuario inexistente comprueba hash Argon2 válido dummy; comprobación costosa fuera del event loop. Identidad y rol se obtienen desde Mongo en cada request.
+- Suite backend: 62/62 pruebas aprobadas; Ruff limpio, `pip check` sin dependencias rotas y diagnósticos del editor limpios.
+- Integración manual real: MongoDB Community 9.0.9, API Uvicorn y base aislada `pin_cakes_auth_6b1_test`. HTTP comprobó health 200, registro 201, login 200, `/me` dos veces con CSRF idéntico, logout 204 y `/me` posterior 401. Prueba de throttling HTTP: cinco fallos 401 y sexto intento 429 con `Retry-After`; documentos independientes `account:`/`ip:` en Mongo.
+- Datos sintéticos creados por la comprobación fueron borrados selectivamente; quedan 0 usuarios, sesiones ni límites en la base de prueba. No se tocó la base del catálogo ni registros ajenos.
+- Documentación backend, contrato y decisiones actualizados. Revisión final: diff limitado a backend, pruebas y documentación; `git diff --check` limpio. La publicación se gestiona como paso de cierre de esta etapa; no se implementó integración Next ni feature fuera de alcance.
 
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
