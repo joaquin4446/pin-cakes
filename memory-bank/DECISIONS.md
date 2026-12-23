@@ -119,3 +119,15 @@
 - Identificador final, normalización de correo, estados/transiciones definitivos, asignación/historial y esquema de índices.
 - Límites de archivos, almacenamiento productivo, backups y obligaciones de privacidad.
 - Contenido comercial, catálogo, moneda, dominio y canales de contacto.
+
+## Etapa 7A — diseño de solicitudes (propuestas, no aprobaciones)
+- **Estado:** documentación de arquitectura y contratos; no se implementa código, endpoint, schema, colección/índice, formulario, imagen ni pedido.
+- **Términos del ciclo:** carrito temporal no es solicitud; `RECEIVED` acredita persistencia y nunca aceptación; revisión/respuesta pendiente/cotización emitida/aceptación explícita/preparación/listo/entregado/cancelado son fases distintas. No pasar a preparación sin aceptación explícita de una oferta concreta bajo reglas aprobadas.
+- **Contrato futuro candidato:** solo CUSTOMER autenticado, con `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`; no son rutas existentes. Ownership deriva de la sesión. Rutas employee/admin, mensajes, archivos, cancelación y transiciones quedan fuera del primer diseño de cliente.
+- **Cuenta vs invitado:** preferencia técnica recomendada por cuenta, pendiente de decisión; invitado amplía verificación, acceso por enlace, anti-enumeración y recuperación.
+- **Email verificado:** clientes actuales pueden iniciar sesión sin verificación y no existe envío/verificación. Recomendación de producción: no habilitar seguimiento/solicitudes sensibles sin contacto verificado; diseñar esa capacidad en etapa aparte.
+- **Catálogo/precio:** datos actuales `is_demo` no deben producir pedidos reales/ofertas. No fijar moneda, precio, impuestos, total, disponibilidad, fechas, zonas, entrega ni cancelación hasta confirmación comercial.
+- **Modelo/integridad:** ObjectId API hexadecimal consistente; snapshots revalidados por backend; estado inicial/evento atómicos y versión optimistic recomendados; idempotencia de POST recomendada con clave por cliente y retención pendiente. Índices candidatos sujetos a consultas reales, no creados. No TTL para pedidos/historia sin política aprobada.
+- **Archivos:** no base64/documentos ni URL pública. Picker actual solo demo; límites no aprobados. Elegir storage privado, carga temporal, validación de bytes/metadatos, asociación, limpieza y retención antes de implementar; GridFS solo alternativa a evaluar.
+- **Privacidad/UX:** minimizar datos; no pedir dirección hasta decidir método de entrega; mensaje de recepción no vinculante; errores/timeouts no deben provocar confirmación falsa ni duplicados.
+- Las alternativas, riesgos, recomendaciones y matriz de pruebas están en `specs/ORDER_SPEC.md`. Cada recomendación requiere revisión/aprobación de negocio antes de constituir regla.

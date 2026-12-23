@@ -39,30 +39,32 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 
 User y CustomerProfile cuentan con las implementaciones descritas arriba. Los contratos de Product/Category fuera de la subsección implementada siguen sirviendo de referencia futura; evitar confundirlos con datos comerciales aprobados. No usar float para dinero.
 
-## Order
-- `id`: ID persistente, público no secuencial recomendado; no sustituye autorización.
-- `customer_id`: referencia obligatoria a `User` CUSTOMER para pedido con cuenta; la política de invitado frente a cuenta obligatoria está pendiente.
-- `order_items[]`: snapshots mínimos necesarios: `product_id` opcional para personalización libre, nombre/precio acordados cuando aplique, cantidad positiva, opciones y observación. No permitir que mensajes cambien productos/preparación confirmados.
+## Order (conceptual propuesto; no existe colección implementada)
+- El detalle funcional, contrato REST futuro, seguridad, pruebas y decisiones abiertas de Etapa 7A está en [`ORDER_SPEC.md`](ORDER_SPEC.md). No es schema ejecutable ni autorización de implementación.
+- `id`: ObjectId Mongo interno serializado como hexadecimal en API, recomendado por consistencia con backend actual; no sustituye autorización.
+- `customer_id`: referencia obligatoria a `User` CUSTOMER derivada de sesión en la propuesta preferida; cuenta obligatoria vs invitado sigue pendiente de aprobación.
+- `items[]`: snapshots mínimos server-side de producto observado, cantidad positiva y personalización aprobada. El cliente no es fuente del nombre/precio/disponibilidad. Catálogo actual demo no se acepta como oferta comercial. Diseño libre requiere tipo explícito y decisión de negocio.
 - `special_instructions`: texto validado, acceso privado.
-- `reference_images[]`: referencias/IDs de imágenes, no bytes ni base64 embebidos.
-- `current_status`: estado actual, no reemplaza historial.
-- `requested_delivery_date`: fecha solicitada, no promesa; zona horaria y validación pendiente.
-- `delivery_method`: enum conceptual `PICKUP`/`DELIVERY` u opciones aún por confirmar.
-- `created_at`, `updated_at`.
-- `amounts` opcional: unidades menores enteras y moneda o Decimal exacto bajo reglas aprobadas; cotización pendiente sin precio inventado; no pago electrónico.
+- `reference_image_ids[]`: solo referencias opacas futuras; sin bytes/base64/URL pública en el documento. Carga y almacenamiento aún no diseñados para implementación.
+- `status`: propuesta inicial `RECEIVED`; no aceptación comercial. Flujo candidato: `RECEIVED`, `UNDER_REVIEW`, `PENDING_CUSTOMER`, (eventual) `QUOTE_ISSUED`, `ACCEPTED`, `IN_PREPARATION`, `READY`, `DELIVERED`, `CANCELLED`. Semántica, permisos y transiciones requieren aprobación. En particular, aceptación explícita de oferta precede a `ACCEPTED`/preparación.
+- `requested_date`: opcional solo si se aprueba; fecha solicitada no es promesa, con zona horaria y validación pendientes. `delivery_method` y dirección quedan omitidos hasta decisión comercial/de privacidad.
+- `created_at`, `updated_at` UTC server-side; `version` optimista recomendado para cambios concurrentes.
+- `commercial_snapshot` aún no definido ni necesario para solicitud inicial. Solo tras aprobación: unidad menor entera + moneda o Decimal exacto; nunca float o valor ficticio. No pago electrónico.
+- `idempotency_key`/huella: recomendada para POST y reintentos, con unicidad por cliente y retención pendiente; no se define TTL sin política aprobada.
+- `status_history`: evento inicial embebido recomendado para atomicidad en una sola escritura. Si historial futuro se separa, resolver consistencia/transacción según capacidad del deployment y patrón de consultas.
 
 Datos necesarios al confirmar DELIVERY podrían incluir receptor, teléfono, dirección completa, referencias de llegada y ventana de entrega; definir mínimos, obligatoriedad, retención y consentimiento antes de implementar.
 
-## OrderReferenceImage
-Se conserva imagen como entidad/referencia separada: ID de objeto GridFS o almacenamiento futuro, `order_id`, tipo/bytes verificados, referencia interna, timestamp y metadata mínima. Archivos privados por defecto, con autorización al leer. GridFS se mantiene como opción local a validar; no almacenar contenido en Order ni versionar archivos reales de clientes.
+## OrderReferenceImage (diferido; no implementado)
+Entidad/referencia separada futura: ID opaco de objeto, `order_id`, tipo/bytes verificados, referencia interna, timestamp y metadata mínima. Archivos privados por defecto, con autorización al leer. GridFS solo opción local a evaluar frente a almacenamiento privado de objetos; no almacenar contenido en Order ni versionar archivos reales de clientes. Límites actuales del picker son demostrativos, no contrato aprobado. Definir upload temporal, validación de bytes/decodificación, privacidad/EXIF, asociación, huérfanos y retención antes de implementación.
 
-## OrderStatusHistory
+## OrderStatusHistory (diseño por confirmar)
 - `id`, `order_id`.
 - `previous_status`, `new_status`.
 - `changed_by`: referencia User; actor derivado de sesión.
 - `changed_at`, `optional_note`.
 
-Cada cambio de estado añade una entrada; no sobrescribir el historial. Mantener consistencia entre actualización de Order e historial mediante transacción si disponible o estrategia segura de compensación/concurrencia.
+Cada cambio futuro añade entrada; no sobrescribir el historial. Preferir historia inicial embebida y actualización condicional estado+versión con append atómico si volumen lo permite. Historia separada requiere transacción soportada o estrategia verificable de consistencia. No asumir transacciones disponibles en despliegue. Ninguna ruta/transición está implementada.
 
 ## OrderMessage
 - `id`, `order_id`.
@@ -80,23 +82,25 @@ Los mensajes se consultan tras autorizar acceso al pedido. Respuestas son mensaj
 Guardar colección separada si hay reasignaciones, historial o consultas operativas; si solo existe asignación actual simple, un subdocumento embebido en Order podría bastar. Definir política de conservar historial de asignaciones.
 
 ## Estados y transiciones iniciales propuestas
-Estados internos: `RECEIVED`, `UNDER_REVIEW`, `PENDING_CONFIRMATION`, `IN_PREPARATION`, `READY`, `DELIVERED`; alternativo `CANCELLED`. Textos UI: Recibido, En revisión, Pendiente de confirmación, En preparación, Listo, Entregado, Cancelado.
+Estados internos candidatos (sin implementar): `RECEIVED`, `UNDER_REVIEW`, `PENDING_CUSTOMER`, opcional `QUOTE_ISSUED`, `ACCEPTED`, `IN_PREPARATION`, `READY`, `DELIVERED`, alternativo `CANCELLED`. `PENDING_CUSTOMER` no significa que exista cotización; `QUOTE_ISSUED` solo tras acordar el contrato comercial. Textos UI equivalentes en español deben indicar quién debe actuar. Véase `ORDER_SPEC.md`; todos requieren aprobación.
 
 Transiciones propuestas, sujetas a negocio:
 - `RECEIVED → UNDER_REVIEW`: EMPLOYEE asignado/autorizado o ADMIN.
-- `UNDER_REVIEW → PENDING_CONFIRMATION`: EMPLOYEE autorizado/ADMIN cuando falta aceptación, cotización o dato del cliente; debe comunicarse como solicitud pendiente, no cobro.
-- `PENDING_CONFIRMATION → IN_PREPARATION`: solo después de confirmación explícita requerida al cliente y revisión de datos; EMPLOYEE autorizado/ADMIN registra esa confirmación. La forma/canal queda pendiente.
+- `UNDER_REVIEW → PENDING_CUSTOMER`: EMPLOYEE autorizado/ADMIN cuando falta información o respuesta; no implica cotización ni cobro.
+- `UNDER_REVIEW → QUOTE_ISSUED`: solo cuando las condiciones comerciales, actor y snapshot de oferta estén aprobados y persistidos; no implica aceptación del cliente.
+- `QUOTE_ISSUED → ACCEPTED`: solo tras acción explícita y verificable del cliente sobre una oferta concreta, bajo reglas aprobadas. No inferir aceptación desde recepción, lectura o sesión.
+- `ACCEPTED → IN_PREPARATION`: tras aceptación registrada y revisión operativa autorizada; actor/criterio por decidir.
 - `IN_PREPARATION → READY`: EMPLOYEE autorizado/ADMIN.
 - `READY → DELIVERED`: EMPLOYEE/ADMIN autorizado al completar entrega; cliente no se auto-confirma salvo decisión futura.
-- `RECEIVED`, `UNDER_REVIEW`, `PENDING_CONFIRMATION` → `CANCELLED`: EMPLOYEE/ADMIN con motivo y trazabilidad; cancelación posterior requiere autorización administrativa y política pendiente.
+- `RECEIVED`, `UNDER_REVIEW`, `PENDING_CUSTOMER`, `QUOTE_ISSUED` → `CANCELLED`: solo bajo reglas y actor autorizados por definir; cancelación posterior requiere política explícita.
 - No reabrir ni retroceder estados por defecto; ADMIN puede corregir excepcionalmente con nota obligatoria e historial. Confirmar matriz detallada en etapa backend.
 
-Los estados no implementan procesos de cobro electrónico. Cada transición verifica actor, estado previo y concurrencia en servidor y genera OrderStatusHistory.
+Recepción inicial `RECEIVED` no es aceptación comercial. Una transición futura verifica actor, estado previo y concurrencia en servidor y genera evento; no existe aún proceso de cobro electrónico ni endpoint de estados. La matriz anterior es solo propuesta.
 
-## Relaciones e índices conceptuales
+## Relaciones e índices conceptuales (no creados)
 - `User.email` único sobre forma normalizada.
 - `CustomerProfile.user_id` único si colección separada.
-- `Order(customer_id, created_at desc)` para historial propio; `Order(current_status, updated_at)` para colas autorizadas; `OrderStatusHistory(order_id, changed_at)`; `OrderMessage(order_id, created_at)` y opcional `review_status, created_at`; `EmployeeAssignment(employee_id, assigned_at)` y `order_id` según consultas. Evaluar índices compuestos y TTL solo tras definir consultas/retención.
+- `Order(customer_id, created_at desc, _id desc)` candidato para historial propio; estado/cola solo si operación autorizada existe; `OrderStatusHistory(order_id, changed_at)` solo si historia separada; mensajes/asignaciones solo cuando esos módulos se definan. Índice único de idempotencia por customer candidato. Validar cada índice contra consulta real; ningún índice de pedido está implementado. No TTL para pedido/historia sin política aprobada.
 - Slug de Category/Product único si se requiere; IDs de archivo referenciados e indexados según lookup.
 - MongoDB no garantiza integridad referencial entre colecciones: validar existencia, rol, propiedad y asignación en servicio. Embebido vs colección se decide por patrón de lectura, crecimiento y auditoría, evitando duplicidad innecesaria.
 

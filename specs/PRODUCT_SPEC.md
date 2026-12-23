@@ -8,8 +8,10 @@ Sitio web de marca de repostería para visitantes que descubren el negocio, cons
 ### Experiencia pública y catálogo
 Landing de marca; catálogo con categorías, búsqueda y orden; fichas de productos con imágenes/descripciones, precio confirmado o indicación de cotización y disponibilidad. No hay productos, precios ni textos comerciales aprobados. Popularidad solo si existe una señal real, definida y lícita; en otro caso se oculta.
 
-### Cliente y solicitudes
-Registro/inicio de sesión de clientes, perfil ampliable, carrito y creación de solicitudes de pedido con observaciones e imágenes de referencia. Los clientes autenticados consultan únicamente sus pedidos, mensajes e historial. La confirmación de pedido debe distinguir recepción de aceptación comercial. Sin cobro electrónico; pedidos personalizados pueden quedar pendientes de cotización.
+### Cliente y solicitudes (diseño conceptual; pedidos no implementados)
+El carrito actual es una vista previa temporal en memoria: no envía ni persiste solicitudes, reserva disponibilidad ni confirma pedidos. El futuro flujo distingue carrito, solicitud recibida, revisión, respuesta/cotización pendiente, cotización emitida, aceptación comercial explícita, preparación, listo, entregado y cancelado. La respuesta de recepción solo acredita persistencia técnica; nunca significa aceptación, precio acordado ni fecha prometida. Sin cobro electrónico ni importes/moneda/condiciones comerciales inventados.
+
+La Etapa 7A diseña, pero no implementa, la primera experiencia de solicitudes de CUSTOMER. Se recomienda cuenta autenticada obligatoria y acceso por propiedad derivada de sesión. Solicitudes de invitado, mensajes, paneles operativos y administración requieren decisiones/etapas separadas. Las referencias de imagen del carrito son archivos locales volátiles: todavía no existe carga ni almacenamiento de pedidos. Véase [`ORDER_SPEC.md`](ORDER_SPEC.md) para el diseño, límites y decisiones comerciales pendientes.
 
 ### Operación y administración
 Panel EMPLOYEE para pedidos autorizados, revisión/respuesta de mensajes, asignaciones permitidas y actualización de estados con historial. Panel ADMIN para catálogo, categorías, usuarios/empleados, asignaciones y supervisión. Las cuentas privilegiadas no se crean mediante registro público. Cada operación y pertenencia de recursos se verifica en backend.
@@ -36,6 +38,8 @@ La visibilidad de botones no concede autorización. La API verifica identidad, r
 
 ## Datos de negocio pendientes
 Textos, catálogo, categorías, imágenes públicas autorizadas, descripciones/alérgenos, precios/moneda/impuestos o cotización, disponibilidad, entrega/recogida, anticipación, cancelación, contacto/ubicación/horarios, privacidad/retención, popularidad, límites/obligatoriedad de fotos y datos requeridos al entregar.
+
+La cuenta obligatoria vs invitado, política de email verificado, fuente oficial de catálogo, aceptación de cotización, disponibilidad comercial, idempotencia/retención, límites de solicitud e imágenes son también decisiones abiertas. Las recomendaciones técnicas de 7A no son aprobaciones comerciales.
 
 ## Fuera de alcance actual
 Implementación de pantallas, endpoints, persistencia, autenticación real, administración, chat en tiempo real, notificaciones automáticas y pago electrónico. El detalle se abordará solo en las etapas autorizadas.

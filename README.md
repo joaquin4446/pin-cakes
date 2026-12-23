@@ -36,11 +36,9 @@ AGENTS.md       instrucciones generales para agentes
 4B. Carrito temporal frontend con líneas personalizadas — **completada y publicada**.
 5A. Inicialización backend Python/FastAPI/Pydantic — **completada; validada localmente**.
 5B. Catálogo sintético en MongoDB y API pública de lectura — **completada y publicada**.
-6. Persistencia de pedidos e imágenes.
-6C. Frontend de autenticación de cliente — **completada; validación local 6C.1 registrada**.
-6D.1. Perfil persistente privado de cliente (backend) — **implementado y validado localmente; publicación pendiente**.
-6D.2. Consulta y edición del teléfono desde `/mi-cuenta` — **implementado; validaciones finales/publicación pendientes**.
-7. Persistencia de pedidos e imágenes.
+6A–6D.3. Registro, sesión, frontend de autenticación y perfil privado CUSTOMER — **implementados; validación de aislamiento API/Mongo de 6D.3 publicada**. La matriz UI A↔B y otras limitaciones están registradas en `memory-bank/PROGRESS.md`.
+7A. Diseño funcional y arquitectura de solicitudes de pedido — **documentado; no implementado**. Véase [`specs/ORDER_SPEC.md`](specs/ORDER_SPEC.md); aprobación comercial y etapa de implementación siguen pendientes.
+7B. Persistencia de solicitudes e imágenes — **no iniciada; requiere autorización y decisiones comerciales/privacidad**.
 8. Paneles de cliente, empleado y administrador.
 9. Integración integral.
 10. Auditoría y entrega.

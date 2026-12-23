@@ -49,5 +49,12 @@ El estado inicial consulta `/api/auth/me`; 401 representa anónimo. Fallos de tr
 ## Accesibilidad y SEO
 Semántica HTML, `lang="es"`, etiquetas, jerarquía de encabezados, foco visible, teclado, contraste, alt útil, estados anunciables y responsive. Metadata por página; no inventar dominio/canonical, favicon derivado sin permiso ni contenido indexable privado. Paneles, perfiles, pedidos y recuperación no deben indexarse como contenido público.
 
+## Solicitudes de pedido (Etapa 7A: diseño únicamente)
+El carrito actual continúa como Context volátil en memoria, con snapshot de catálogo, personalización y `File` local. No se persiste al recargar ni se envía. No convertir “Añadir al carrito temporal” en checkout sin autorización de etapa. Los límites actuales de cantidad/texto/archivos son de demostración; el servidor futuro deberá validar sus límites propios.
+
+El diseño futuro, aún no implementado, propone acceso autenticado CUSTOMER, una revisión explícita antes de enviar y seguimiento en `/mi-cuenta/pedidos` y `/mi-cuenta/pedidos/[id]`. La recepción solo se confirma tras respuesta durable del backend y se rotula “Solicitud recibida; no es aceptación comercial”. Nunca mostrar oferta con catálogo `is_demo`, precio/moneda ficticios, subtotal comercial, fecha prometida ni estado aceptado por un HTTP exitoso. Para fallos/timeouts conservar la selección y permitir reconciliar/reintentar con idempotencia; no borrar el carrito en éxito ambiguo. La lista/detalle consulta exclusivamente API y no usa fixture local como fallback.
+
+Estados de UI propuestos deben distinguir `RECEIVED`, revisión, respuesta/cotización pendiente, eventual cotización emitida, aceptación explícita, preparación, listo, entregado y cancelado. No son estados implementados ni aprobados comercialmente. Mensajes/acciones de empleados, cancelación, carga de imagen, notificaciones y pantallas operativas quedan fuera de este diseño cliente 7A. La cuenta requerida, requisito de correo verificado, campos comerciales/entrega, contenido, retención y límites esperan aprobación. El contrato completo está en [`ORDER_SPEC.md`](ORDER_SPEC.md).
+
 ## Aceptación y pendientes
 Solo construir rutas/pantallas tras autorización. Antes de implementar confirmar contenido, políticas de indexación, dominio, tokens definitivos/contraste, flujo de sesión, comportamiento del carrito, accesibilidad y datos comerciales. No instalar dependencias en esta etapa documental.
