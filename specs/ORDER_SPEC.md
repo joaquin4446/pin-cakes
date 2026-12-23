@@ -1,12 +1,19 @@
-# Etapa 7A — Diseño funcional y arquitectura de solicitudes de pedido
+# Solicitudes de pedido — Diseño 7A y definición de MVP 7B
 
-> **Estado del documento:** diseño propuesto para revisión. Esta etapa no implementa código ni aprueba términos comerciales. En este archivo, **implementado** describe únicamente el estado actual auditado; **propuesto** es una recomendación técnica; **pendiente de negocio** requiere decisión explícita antes de cerrar el contrato; **diferido** queda fuera de la primera entrega. Nada de lo propuesto aquí debe interpretarse como oferta, cotización, aceptación o compromiso de entrega.
+> **Estado:** 7A diseñó y 7B define una propuesta técnica de MVP; no hay implementación ni aprobación comercial. Nada de lo propuesto debe interpretarse como oferta, cotización, aceptación o compromiso de entrega. En caso de diferencia, el contrato MVP de 7B y `ORDER_MVP_DECISIONS.md` prevalecen sobre las alternativas más amplias de 7A. Toda decisión de negocio listada allí sigue **pendiente de aprobación**.
+
+> **Lectura normativa:** las secciones de ciclo y opciones amplias que siguen se conservaron como diseño exploratorio de 7A. Para el alcance mínimo actual de 7B, solo aplica el recorte explícito de §1 y el contrato/gates de [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md). Las menciones de fecha, delivery, imágenes, cotización, estados posteriores, versiones, transición o índices operativos son extensiones hipotéticas, no campos ni funciones del MVP.
 
 ## 1. Alcance y límites
 
-Etapa 7A documenta el ciclo y las fronteras del futuro módulo, el contrato inicial para clientes, la persistencia conceptual, la seguridad, privacidad y estrategia de pruebas. No crea endpoints, schemas ejecutables, formularios, colecciones/índices, almacenamiento de imágenes, mensajes, asignaciones, pedidos de prueba ni cambios a las funciones actuales. No modifica precios, catálogo, carrito, autenticación ni perfiles.
+Etapas 7A/7B documentan el ciclo, un MVP técnico propuesto, contratos conceptuales, gates de negocio, persistencia y pruebas. No crean endpoints, schemas ejecutables, formularios, colecciones/índices, almacenamiento de imágenes, mensajes, asignaciones, pedidos de prueba ni cambios a funciones actuales. No modifican precios, catálogo, carrito, autenticación ni perfiles. El MVP técnico aislado no está autorizado para uso con clientes reales.
 
 **Fuera de alcance de 7A:** pagos; ofertas o precios nuevos; aceptación comercial automática; paneles/operaciones EMPLOYEE o ADMIN; alta de mensajes; notificaciones automáticas; carga/descarga de archivos; política de entrega/cancelación; migraciones y cambios de producto.
+
+### Estado de Etapa 7B
+La propuesta mínima para una futura etapa de implementación aislada es: CUSTOMER autenticado y activo crea una solicitud; el servidor conserva `RECEIVED` y el evento inicial; CUSTOMER lista y consulta solo sus solicitudes. Idempotencia, validación de catálogo, CSRF/Origin y propiedad son requisitos del contrato. No hay transición de estado, emisión/aceptación de cotización, preparación, cobro, notificación, entrega, dirección, imagen o mensajes. El payload de prueba solo puede aceptar fixtures sintéticos bajo una barrera de entorno `test` aprobada; no habilita catálogo comercial ni producción.
+
+La propuesta técnica puede probarse con base `_test` y cuentas sintéticas, pero **no está lista para implementar en producción ni habilitar solicitudes reales**. Las decisiones y gates se registran en [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md).
 
 ## 2. Auditoría de capacidades actuales
 
@@ -112,7 +119,7 @@ Colección futura `orders` (nombre por confirmar). Ninguna colección ni índice
 
 La creación inicial del documento y su primer evento embebido puede ser una única escritura Mongo atómica. Para futuras transiciones, usar filtro condicional por `_id`, `status` esperado y `version`, actualizar estado/version y append de historia en una sola operación; competencia produce `409` y el cliente vuelve a cargar. Si historial separado resulta necesario, definir soporte de transacciones (replica set/cluster), outbox o compensación verificable antes de habilitar la operación. No afirmar que transacciones están disponibles en cada despliegue. No responder `201` antes de que la escritura durable necesaria termine. Fallo de DB: error genérico y ninguna confirmación falsa.
 
-## 8. Seguridad, roles y ownership
+## 8. Seguridad, roles y ownership (principios; MVP acotado en 7B)
 
 - Solo CUSTOMER autenticado crea solicitudes en la fase inicial propuesta. Identidad activa y rol se vuelven a resolver desde sesión actual en backend; cambio de rol/inactivación debe surtir efecto en petición siguiente.
 - Cada `GET` aplica `customer_id == authenticated_user._id`; cada ID de pedido se autoriza contextualmente. UUID/ObjectId difícil de adivinar no es control de acceso. Pruebas explícitas A↔B obligatorias.
@@ -122,7 +129,7 @@ La creación inicial del documento y su primer evento embebido puede ser una ún
 - Crear solicitud solo después de evaluar política de `email_verified`. Actualmente email no verificado no impide login y no existe verificación. **Recomendación de producción:** exigir un contacto verificado antes de solicitudes con seguimiento/notificaciones; no implementar la verificación como parte de 7A ni afirmar que está disponible. Para pruebas/local, usar cuentas sintéticas y política explícita de entorno.
 - No almacenar secretos o token idempotente en logs. Guardar clave solo según diseño seguro; considerar persistir hash/huella en vez de clave literal y evitar incluir cuerpo sensible en logs.
 
-## 9. Imágenes de referencia: decisión técnica pendiente
+## 9. Imágenes de referencia: decisión técnica pendiente (excluidas de 7B)
 
 El carrito actual conserva `File` y previews blob solo en browser. No hay upload endpoint ni almacenamiento. No enviar base64 dentro de JSON ni guardarlo en documento Mongo. Los límites actuales de 3 imágenes/5 MiB/JPG-PNG-WebP son solo comportamiento demo y requieren aprobación para uso real.
 
@@ -130,7 +137,7 @@ Antes de implementación futura elegir entre: (A) endpoint multipart autenticado
 
 No crear, subir, versionar o incluir imágenes reales/sintéticas en 7A. Tests futuros usarán fixtures inocuos generados o mocks, sin PII.
 
-## 10. UX, privacidad y contenido
+## 10. UX, privacidad y contenido (7A; texto de recepción definitivo propuesto en 7B)
 
 - Mantener carrito actual como borrador efímero; explicar claramente que se pierde al recargar. No llamarlo pedido ni confirmar envío.
 - Al revisar solicitud, distinguir precio de demo, “por confirmar”, subtotal indicativo y total comercial. Recomendación: en el flujo real no mostrar subtotal si mezcla líneas cotizadas o datos sin aprobación; no renderizar MXN demo.
