@@ -33,6 +33,13 @@
 - Cuenta inexistente verifica hash Argon2id válido dummy y ejecuta el trabajo de hash en `asyncio.to_thread`; mensajes siguen genéricos.
 - Autorización se consulta usando usuario/rol actual de Mongo, y pruebas cubren rol cambiante. No se implementa cliente Next ni flujos fuera de backend.
 
+## Etapa 6C — frontend básico de autenticación
+- Navegador → FastAPI directamente con `credentials: "include"`; no crear BFF, cookie legible, JWT/localStorage ni sesión Next. La variable `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL` solo publica el origen HTTP de API.
+- El AuthProvider conserva identidad y token CSRF únicamente en memoria; revalida `/me` al cargar y distingue sesión anónima (401) de error temporal/indeterminado (red/503). Login y logout invalidan respuestas previas para evitar carreras.
+- El registro no inicia sesión automáticamente; `/mi-cuenta` muestra perfil básico y no ofrece mutaciones ni pedido. Ocultar enlaces mejora navegación, no es control de acceso.
+- El carrito temporal solo se limpia después de logout HTTP 204; fallos mantienen datos/estado para no reportar éxito falso.
+- Origen local recomendado: frontend `http://localhost:3000`, API `http://localhost:8000`; CORS permite exactamente el origen del frontend.
+
 ## Aprobadas en Etapa 1 / 1B
 
 | Decisión | Motivo / condición |

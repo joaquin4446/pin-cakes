@@ -41,6 +41,11 @@ La ruta `/carrito` implementa exclusivamente una vista previa cliente no persist
 
 La cantidad se limita a 1–20. Solo se pueden añadir productos de demo disponibles o sujetos a cotización; los no disponibles se rechazan. El subtotal suma únicamente precios demo numéricos en unidades menores y excluye líneas por cotizar, mostradas como “Precio por confirmar”. La interfaz ofrece vacío, ajuste de cantidad, eliminación individual y vaciado con confirmación; no ofrece edición de texto/imágenes, checkout, envío ni creación de pedido. No usar esta implementación como contrato comercial ni sustituir persistencia de servidor.
 
+### Autenticación cliente (Etapa 6C)
+El frontend usa Client Components para llamar directamente a FastAPI desde el navegador. La URL se configura con `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL`; el origen de frontend y backend debe coincidir con la lista CORS explícita. El navegador administra la cookie HttpOnly de sesión con `credentials: "include"`; la aplicación no la lee, no crea BFF ni sesión Next/JWT y no guarda contraseña, identidad, token de sesión o CSRF en Web Storage. El token CSRF queda en memoria React y acompaña logout mediante `X-CSRF-Token`.
+
+El estado inicial consulta `/api/auth/me`; 401 representa anónimo. Fallos de transporte/503 mantienen la sesión como indeterminada, no como anónima. La recarga vuelve a validar cookie con backend. Registro crea una cuenta CUSTOMER sin autenticarla y el cliente inicia sesión explícitamente después. El menú adapta enlaces según estado, pero ocultarlos no autoriza recursos: FastAPI debe validar usuario, rol y propiedad en toda operación. `/mi-cuenta` solo presenta datos básicos; no hay edición, recuperación/verificación de correo, pedidos, pagos o roles operativos en 6C. Las rutas de auth/cuenta son noindex.
+
 ## Accesibilidad y SEO
 Semántica HTML, `lang="es"`, etiquetas, jerarquía de encabezados, foco visible, teclado, contraste, alt útil, estados anunciables y responsive. Metadata por página; no inventar dominio/canonical, favicon derivado sin permiso ni contenido indexable privado. Paneles, perfiles, pedidos y recuperación no deben indexarse como contenido público.
 

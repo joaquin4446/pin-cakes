@@ -28,6 +28,15 @@
 - Datos sintéticos creados por la comprobación fueron borrados selectivamente; quedan 0 usuarios, sesiones ni límites en la base de prueba. No se tocó la base del catálogo ni registros ajenos.
 - Documentación backend, contrato y decisiones actualizados. Revisión final: diff limitado a backend, pruebas y documentación; `git diff --check` limpio. La publicación se gestiona como paso de cierre de esta etapa; no se implementó integración Next ni feature fuera de alcance.
 
+## Etapa 6C — frontend básico de autenticación (implementación validada; integración HTTP pendiente)
+- Agregado cliente de navegador para registro/login/me/logout usando fetch, credenciales incluidas, errores de red/HTTP genéricos y CSRF por header únicamente para logout.
+- AuthProvider consulta sesión al iniciar; identidad y CSRF permanecen en memoria React. 401 significa anónimo; fallos temporales conservan estado previo y presentan estado indeterminado.
+- Rutas `/registro`, `/iniciar-sesion`, `/mi-cuenta`, navegación condicional, logout con limpieza de carrito tras 204 y páginas noindex.
+- Tests frontend: 35/35 aprobados; ESLint, build de producción y `npm audit --audit-level=moderate` aprobados (0 vulnerabilidades). `git diff --check` limpio.
+- Navegador local comprobó render de registro, validaciones accesibles y menú móvil a 390 px sin overflow horizontal. API local respondió health 200 y preflight CORS 200 con credenciales para `http://localhost:3000`; `/me` sin cookie devolvió 401 y la UI inició como anónima. No se crearon usuarios ni se ejecutó un flujo end-to-end con cuenta autenticada.
+- `.env.example` documenta el origen público local; `.env.local` permanece ignorado. La publicación y el cierre definitivo de etapa quedan pendientes.
+- No se implementan verificación/recuperación de correo, pedidos, checkout, pagos, cambios de contraseña, roles de administración ni endpoints adicionales.
+
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
 - Rutas públicas de categorías activas y productos demo en los tres estados de disponibilidad (filtro/capacidad limitada), con detalle demo por slug; health permanece independiente de Mongo.

@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { navigationLinks } from "./navigation";
 import CartLink from "@/components/cart-link";
+import AuthNavigation from "@/components/auth-navigation";
 
 export default function SiteHeader() {
   return (
@@ -38,6 +39,7 @@ export default function SiteHeader() {
               </li>
             ))}
             <li><CartLink /></li>
+            <AuthNavigation />
           </ul>
         </nav>
 
@@ -68,6 +70,7 @@ export default function SiteHeader() {
                 </li>
               ))}
               <li><CartLink mobile /></li>
+              <AuthNavigation mobile />
             </ul>
           </nav>
         </details>

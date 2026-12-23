@@ -1,6 +1,6 @@
 # Pin Cakes — Frontend
 
-Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, `/productos` y `/productos/[slug]` conectados server-side a la API FastAPI para catálogo demostrativo, y `/carrito` como vista previa temporal en memoria. Los datos y precios API siguen siendo ficticios. No hay persistencia, pedidos, checkout, autenticación ni administración.
+Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, catálogo conectado server-side a FastAPI, carrito temporal en memoria y autenticación básica de clientes (`/registro`, `/iniciar-sesion`, `/mi-cuenta`). El backend FastAPI es la única autoridad para identidad y sesión; no hay pedidos, checkout, verificación/recuperación de correo ni administración.
 
 ## Requisitos
 
@@ -16,9 +16,13 @@ npm install
 npm run dev
 ```
 
+Copia `.env.example` a `.env.local` y confirma que la API use `http://localhost:8000` y permita el origen exacto `http://localhost:3000` en `PINCAKES_CORS_ORIGINS`. `.env.local` no debe versionarse. El valor público `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL` solo configura la URL HTTP de FastAPI, no es secreto. Para autenticación local usa exactamente `localhost` en ambos puertos; no mezcles `127.0.0.1` y `localhost`, pues son sitios/orígenes diferentes.
+
 Antes de iniciar Next.js, ejecuta MongoDB local, FastAPI desde `backend/` y carga el catálogo sintético siguiendo `backend/README.md` si la base está vacía. Arranca luego el frontend; abre `http://localhost:3000`. El servidor de desarrollo usa Webpack explícitamente para compartir la integración Tailwind/PostCSS con el build.
 
-La API se consulta desde Server Components por `fetch` (no desde el navegador), en `http://127.0.0.1:8000` por defecto. Para cambiar el origen, configura `PINCAKES_API_BASE_URL` en el entorno del proceso Next.js (por ejemplo `http://127.0.0.1:8000`); es una variable privada de servidor y no usa `NEXT_PUBLIC_`. Las consultas usan `cache: "no-store"` para no mantener catálogo obsoleto. FastAPI debe admitir `/api/categories`, `/api/products` y `/api/products/{slug}`; la base del frontend debe ser el origen, sin `/api` al final.
+La API de catálogo se consulta desde Server Components por `fetch` (no desde el navegador), en `http://127.0.0.1:8000` por defecto. Para cambiar el origen, configura `PINCAKES_API_BASE_URL` en el entorno privado de Next.js. La autenticación usa `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL` desde el navegador (default `http://localhost:8000`), `credentials: "include"`, y los endpoints `/api/auth/register`, `/login`, `/me` y `/logout`. El navegador gestiona la cookie HttpOnly emitida por FastAPI; no se lee ni persiste manualmente.
+
+El estado de autenticación y el token CSRF viven solo en memoria de React. Tras recargar, el proveedor vuelve a consultar `/api/auth/me`; un 401 significa sesión anónima y un error de red/503 se muestra como estado indeterminado, no como logout. Cerrar sesión limpia el carrito temporal solo tras HTTP 204. La página de cuenta mejora navegación, pero no constituye autorización: todas las operaciones futuras deben verificar permisos en backend. Registro crea un CUSTOMER y luego requiere iniciar sesión; actualmente no verifica el correo ni crea pedidos.
 
 Sin FastAPI, el listado y detalle muestran errores explícitos de conexión/servicio y no sustituyen la respuesta con el fixture. El detalle conserva HTTP 404 como producto inexistente y diferencia HTTP 503 de una conexión fallida. `/api/health` es liveness y no comprueba Mongo. Las imágenes siguen siendo `null`/placeholder; esta etapa no añade almacenamiento ni carga.
 

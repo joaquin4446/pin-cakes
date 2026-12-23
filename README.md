@@ -13,7 +13,7 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 - Backend: Python 3.13, FastAPI, Pydantic y REST; la API del catálogo usa PyMongo Async (`AsyncMongoClient`).
 - Datos: MongoDB almacena categorías/productos sintéticos para la Etapa 5B. GridFS para imágenes sigue fuera de alcance y pendiente de validación.
 
-La aplicación actual contiene una landing responsive, un catálogo de demostración, fichas por slug y un carrito temporal frontend. En Etapa 5C las páginas de catálogo consultan server-side la API FastAPI, que lee categorías/productos sintéticos en MongoDB; configura `PINCAKES_API_BASE_URL` en el entorno privado de Next.js si la API no está en `http://127.0.0.1:8000`. Inicia MongoDB, FastAPI y después Next.js; carga el seed demo solo si la base local está vacía (consulta `backend/README.md`). Ante fallo de API no se recurre a fixtures: se presenta un estado explícito y el detalle diferencia 404 de 503/conexión. Las personalizaciones, referencias de imagen y líneas de carrito viven solo en memoria mientras la aplicación está abierta: no se guardan ni se envían y se pierden al recargar. El catálogo usa datos sintéticos (incluidos importes ficticios), con avisos visibles de que no constituyen ofertas comerciales. Categorías, productos e información de negocio reales siguen pendientes de confirmación. `GET /api/health` (`{"status":"ok","service":"pin-cakes-api"}`) es liveness independiente de Mongo. Etapa 6A agrega exclusivamente registro backend de CUSTOMER; no hay login, sesión, token, verificación de correo, pedidos ni checkout.
+La aplicación actual contiene una landing responsive, catálogo demostrativo, fichas por slug, carrito temporal frontend y los flujos básicos de autenticación cliente (`/registro`, `/iniciar-sesion`, `/mi-cuenta`). En Etapa 5C el catálogo consulta server-side FastAPI; configura `PINCAKES_API_BASE_URL` en el entorno privado de Next.js. Para autenticación, el navegador consulta FastAPI directamente mediante `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL` (default `http://localhost:8000`); copia `frontend/.env.example` a `.env.local` y permite CORS solo para el origen exacto `http://localhost:3000`. FastAPI sigue siendo la autoridad de identidad/sesión y gestiona la cookie HttpOnly; el frontend no guarda credenciales, tokens ni cookie en storage. El estado React y CSRF son volátiles y tras recargar se consulta `/api/auth/me`. Registro crea solo CUSTOMER y requiere login posterior. La cuenta no crea pedidos ni habilita operaciones de backend.
 
 ## Organización
 ```text
@@ -37,7 +37,8 @@ AGENTS.md       instrucciones generales para agentes
 5A. Inicialización backend Python/FastAPI/Pydantic — **completada; validada localmente**.
 5B. Catálogo sintético en MongoDB y API pública de lectura — **implementación en curso; integración Mongo real NOT RUN**.
 6. Persistencia de pedidos e imágenes.
-7. Autenticación, registro y perfiles.
+6C. Frontend de autenticación de cliente — **implementación en curso**.
+7. Persistencia de pedidos e imágenes.
 8. Paneles de cliente, empleado y administrador.
 9. Integración integral.
 10. Auditoría y entrega.
