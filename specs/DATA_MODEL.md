@@ -39,24 +39,24 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 
 User y CustomerProfile cuentan con las implementaciones descritas arriba. Los contratos de Product/Category fuera de la subsección implementada siguen sirviendo de referencia futura; evitar confundirlos con datos comerciales aprobados. No usar float para dinero.
 
-## Order (conceptual propuesto; no existe colección implementada)
-- El detalle funcional, contrato REST futuro, gates P0/P1/P2 y pruebas 7A/7B está en [`ORDER_SPEC.md`](ORDER_SPEC.md) y [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md). Nada de esta sección es schema ejecutable, migración ni autorización de implementación.
-- **MVP 7B recomendado:** documento `OrderRequest` (nombre preferido para UI y concepto; nombre de colección pendiente de aprobación técnica), con `_id`, `customer_id`, `status: RECEIVED`, `items[]` rehidratados desde catálogo, `special_instructions` opcional, `created_at`, `updated_at` y `status_history` con un evento inicial. El owner se obtiene de la sesión; `status`/fechas/evento los genera el backend. No mutabilidad ni transiciones en el contrato inicial.
+## Order (implementación sintética 7C.1 exclusivamente test; evolución comercial pendiente)
+- El alcance actual, contrato, gates P0/P1/P2 y exclusiones están en [`ORDER_SPEC.md`](ORDER_SPEC.md) y [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md). El schema ejecutable vive en `backend/app/schemas/orders.py`; la persistencia en `backend/app/repositories/orders.py`. La colección `orders` e índices se crean perezosamente al primer POST autorizado en test; no hay migración ni apertura a producción.
+- **Documento 7C.1:** `_id`, `customer_id`, `status: RECEIVED`, `items[]` rehidratados desde fixture autorizado, `special_instructions`, `created_at`, `updated_at`, `version: 1`, `status_history` inicial, huella canónica del body y digest SHA-256 de clave idempotente. Owner de sesión; estado/fechas/evento por servidor. Sin mutaciones ni transiciones.
 - `items[]` conserva el `product_id` validado y snapshot mínimo del producto que el servidor vuelva a cargar, `quantity` y personalización opcional. No se acepta del cliente `cartProduct`, `itemId`, nombre/precio/disponibilidad o total como dato confiable. Entrada conceptual: `product_id`, `quantity`, `customization` opcional y `special_instructions` opcional; rechazar propiedades extra. Límites y aceptación de disponibilidad quedan sujetos a gates. `referenceFiles` son objetos `File` locales, no IDs persistentes, y se excluyen del MVP; la UX deberá avisar que no se adjuntan.
-- No incluir dirección, entrega/recogida, fecha, teléfono duplicado, archivo, precio, moneda, total, pago, cotización, mensaje ni datos de perfil copiados. El catálogo actual `is_demo` no se convierte en fuente comercial; POST real bloqueado hasta catálogo y reglas aprobados.
-- Idempotencia es requisito propuesto para el POST: clave en header `Idempotency-Key`, scope por propietario, huella canónica del payload, repetición igual devuelve el mismo resultado; mismo scope+clave con cuerpo distinto da conflicto; concurrencia debe evitar duplicados. Retención de clave pendiente, sin TTL inventado. El CORS actual debe permitir explícitamente ese header antes de implementar.
-- Índice candidato para listado propio `{customer_id: 1, created_at: -1, _id: -1}`. No hay índice de pedidos creado. La estrategia de idempotencia/índice depende de la retención aprobada y consultas reales.
-- `id`: ObjectId Mongo interno serializado como hexadecimal en API, recomendado por consistencia con backend actual; no sustituye autorización.
-- `customer_id`: referencia obligatoria a `User` CUSTOMER derivada de sesión bajo propuesta de cuenta requerida; aprobación pendiente.
+- No incluir dirección, entrega/recogida, fecha, teléfono duplicado, archivo, precio, moneda, total, pago, cotización, mensaje ni datos de perfil copiados. El producto sintético se acepta solo con `is_demo=true`, `order_test_fixture=true`, availability permitida y categoría demo activa. POST real continúa bloqueado hasta catálogo y reglas aprobados.
+- Idempotencia implementada en POST: header `Idempotency-Key`, digest SHA-256 scope por owner, huella canónica del payload, repetición igual devuelve mismo resultado; mismo scope+clave con cuerpo distinto da 409. Índice único más inserción y manejo de DuplicateKeyError evitan duplicados concurrentes. Sin TTL. CORS solo permite el header bajo gate.
+- Índices implementados: único `{customer_id: 1, idempotency_key_hash: 1}` y listado `{customer_id: 1, created_at: -1, _id: -1}`. Sin índice TTL.
+- `id`: ObjectId Mongo interno serializado como hexadecimal en API; no sustituye autorización.
+- `customer_id`: referencia obligatoria a `User` CUSTOMER derivada de sesión en 7C.1.
 - `items[]`: snapshots mínimos server-side de producto observado, cantidad positiva y personalización aprobada. El cliente no es fuente del nombre/precio/disponibilidad. Diseño libre requiere tipo explícito y decisión aparte.
 - `special_instructions`: texto validado, privado y opcional; si la nota existe también por línea, la política de ubicación debe evitar duplicidad ambigua.
 - `reference_image_ids[]`: solo referencias opacas futuras; sin bytes/base64/URL pública en el documento. Carga y almacenamiento aún no diseñados para implementación.
-- `status`: propuesta inicial `RECEIVED`; no aceptación comercial. Flujo candidato: `RECEIVED`, `UNDER_REVIEW`, `PENDING_CUSTOMER`, (eventual) `QUOTE_ISSUED`, `ACCEPTED`, `IN_PREPARATION`, `READY`, `DELIVERED`, `CANCELLED`. Semántica, permisos y transiciones requieren aprobación. En particular, aceptación explícita de oferta precede a `ACCEPTED`/preparación.
+- `status`: 7C.1 solo implementa `RECEIVED`; no es aceptación comercial. Estados futuros `UNDER_REVIEW`, `PENDING_CUSTOMER`, `QUOTE_ISSUED`, `ACCEPTED`, `IN_PREPARATION`, `READY`, `DELIVERED`, `CANCELLED` y sus permisos/transiciones requieren aprobación. Aceptación explícita de oferta precede cualquier preparación.
 - `requested_date`: opcional solo si se aprueba; fecha solicitada no es promesa, con zona horaria y validación pendientes. `delivery_method` y dirección quedan omitidos hasta decisión comercial/de privacidad.
-- `created_at`, `updated_at` UTC server-side; `version` optimista recomendado para cambios concurrentes.
+- `created_at`, `updated_at` UTC server-side y `version: 1` inmutable en 7C.1; cualquier evolución concurrente requiere diseño nuevo.
 - `commercial_snapshot` aún no definido ni necesario para solicitud inicial. Solo tras aprobación: unidad menor entera + moneda o Decimal exacto; nunca float o valor ficticio. No pago electrónico.
-- `idempotency_key`/huella: recomendada para POST y reintentos, con unicidad por cliente y retención pendiente; no se define TTL sin política aprobada.
-- `status_history`: evento inicial embebido recomendado para atomicidad en una sola escritura. Si historial futuro se separa, resolver consistencia/transacción según capacidad del deployment y patrón de consultas.
+- `idempotency_key` raw no se almacena; `idempotency_key_hash` SHA-256 y `request_hash` se almacenan en 7C.1 para reintentos seguros; no se define TTL.
+- `status_history`: evento inicial embebido se persiste junto con el documento en una inserción. Historia futura de cambios no existe y requiere decisión de consistencia si se separa.
 
 Datos de entrega podrían requerir receptor, teléfono, dirección completa, referencias y ventana; no forman parte del MVP y requieren definir mínimos, finalidad, obligatoriedad, retención y consentimiento antes de cualquier implementación.
 
@@ -69,7 +69,7 @@ Entidad/referencia separada futura: ID opaco de objeto, `order_id`, tipo/bytes v
 - `changed_by`: referencia User; actor derivado de sesión.
 - `changed_at`, `optional_note`.
 
-Cada cambio futuro añade entrada; no sobrescribir el historial. Preferir historia inicial embebida y actualización condicional estado+versión con append atómico si volumen lo permite. Historia separada requiere transacción soportada o estrategia verificable de consistencia. No asumir transacciones disponibles en despliegue. Ninguna ruta/transición está implementada.
+Cada cambio futuro añade entrada; no sobrescribir el historial. Preferir historia inicial embebida y actualización condicional estado+versión con append atómico si volumen lo permite. Historia separada requiere transacción soportada o estrategia verificable de consistencia. No asumir transacciones disponibles en despliegue. En 7C.1 no hay ruta ni transición de estado.
 
 ## OrderMessage
 - `id`, `order_id`.
@@ -102,10 +102,10 @@ Transiciones propuestas, sujetas a negocio:
 
 Recepción inicial `RECEIVED` no es aceptación comercial. Una transición futura verifica actor, estado previo y concurrencia en servidor y genera evento; no existe aún proceso de cobro electrónico ni endpoint de estados. La matriz anterior es solo propuesta.
 
-## Relaciones e índices conceptuales (no creados)
+## Relaciones e índices conceptuales (separar implementado de diferido)
 - `User.email` único sobre forma normalizada.
 - `CustomerProfile.user_id` único si colección separada.
-- `Order(customer_id, created_at desc, _id desc)` candidato para historial propio; estado/cola solo si operación autorizada existe; `OrderStatusHistory(order_id, changed_at)` solo si historia separada; mensajes/asignaciones solo cuando esos módulos se definan. Índice único de idempotencia por customer candidato. Validar cada índice contra consulta real; ningún índice de pedido está implementado. No TTL para pedido/historia sin política aprobada.
+- `Order(customer_id, created_at desc, _id desc)` e índice único de idempotencia por customer están implementados solo para test. Índices de estado/cola, `OrderStatusHistory` separado, mensajes/asignaciones y cualquier otro índice operativo siguen diferidos. No TTL para pedido/historia sin política aprobada.
 - Slug de Category/Product único si se requiere; IDs de archivo referenciados e indexados según lookup.
 - MongoDB no garantiza integridad referencial entre colecciones: validar existencia, rol, propiedad y asignación en servicio. Embebido vs colección se decide por patrón de lectura, crecimiento y auditoría, evitando duplicidad innecesaria.
 

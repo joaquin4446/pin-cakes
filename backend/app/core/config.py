@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from typing import Literal
 
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     app_name: str = "Pin Cakes API"
     environment: Literal["development", "test", "production"] = "development"
     docs_enabled: bool = True
+    test_order_api_enabled: bool = False
     mongodb_uri: SecretStr = Field(
         default=SecretStr("mongodb://127.0.0.1:27017/"), repr=False
     )
@@ -40,6 +42,8 @@ class Settings(BaseSettings):
     def production_cookie_must_be_secure(self) -> "Settings":
         if self.environment == "production" and self.session_cookie_secure is False:
             raise ValueError("session cookies must use Secure in production")
+        if self.test_order_api_enabled:
+            validate_test_order_configuration(self)
         return self
 
     @property
@@ -55,8 +59,26 @@ class Settings(BaseSettings):
         return self.environment == "production" or self.session_cookie_secure is True
 
 
-@lru_cache
+_LOCAL_TEST_MONGODB_URI = re.compile(
+    r"^mongodb://(?:localhost|127\.0\.0\.1|\[::1\])(?::27017)?/?$",
+    re.IGNORECASE,
+)
 
+
+def validate_test_order_configuration(settings: Settings) -> None:
+    """Fail closed unless the synthetic order API has an isolated local target."""
+    if not settings.test_order_api_enabled:
+        raise ValueError("test order API is disabled")
+    if settings.environment != "test":
+        raise ValueError("test order API can only be enabled in the test environment")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+_test", settings.resolved_mongodb_database):
+        raise ValueError("test order API requires a MongoDB database ending in _test")
+    uri = settings.resolved_mongodb_uri.get_secret_value()
+    if not _LOCAL_TEST_MONGODB_URI.fullmatch(uri):
+        raise ValueError("test order API requires a plain local MongoDB URI")
+
+
+@lru_cache
 def get_settings() -> Settings:
     """Return the process-wide settings instance."""
     return Settings()

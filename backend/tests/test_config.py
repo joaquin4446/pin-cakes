@@ -41,6 +41,68 @@ def test_settings_reject_invalid_environment() -> None:
         Settings(environment="staging", _env_file=None)  # type: ignore[arg-type]
 
 
+def test_order_test_api_is_disabled_by_default() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.test_order_api_enabled is False
+
+
+def test_order_test_api_requires_test_environment_local_mongo_and_isolated_database() -> None:
+    settings = Settings(
+        environment="test",
+        test_order_api_enabled=True,
+        mongodb_uri="mongodb://127.0.0.1:27017/",
+        mongodb_database="orders_test",
+        _env_file=None,
+    )
+    assert settings.test_order_api_enabled is True
+
+    for environment in ("development", "production"):
+        with pytest.raises(ValidationError):
+            Settings(
+                environment=environment,
+                test_order_api_enabled=True,
+                mongodb_uri="mongodb://localhost/",
+                mongodb_database="orders_test",
+                _env_file=None,
+            )
+
+
+@pytest.mark.parametrize(
+    ("uri", "database"),
+    [
+        ("mongodb://mongo.internal:27017/", "orders_test"),
+        ("mongodb://localhost:27018/", "orders_test"),
+        ("mongodb://localhost:27017/orders_test", "orders_test"),
+        ("mongodb://user:password@localhost:27017/", "orders_test"),
+        ("mongodb://localhost:27017/?directConnection=true", "orders_test"),
+        ("mongodb+srv://localhost/", "orders_test"),
+        ("mongodb://localhost:27017/", "orders"),
+        ("mongodb://localhost:27017/", "orders_test/"),
+    ],
+)
+def test_order_test_api_rejects_unsafe_mongo_configuration(uri: str, database: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="test",
+            test_order_api_enabled=True,
+            mongodb_uri=uri,
+            mongodb_database=database,
+            _env_file=None,
+        )
+
+
+def test_order_test_api_checks_effective_legacy_mongo_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MONGODB_URI", "mongodb://remote.example/")
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="test",
+            test_order_api_enabled=True,
+            mongodb_uri="mongodb://127.0.0.1:27017/",
+            mongodb_database="orders_test",
+            _env_file=None,
+        )
+
+
 def test_session_cookie_is_secure_in_production_and_cannot_be_disabled() -> None:
     from pydantic import ValidationError
 

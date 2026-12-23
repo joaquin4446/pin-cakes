@@ -1,19 +1,19 @@
-# Solicitudes de pedido — Diseño 7A y definición de MVP 7B
+# Solicitudes de pedido — Diseño 7A, contrato 7B e implementación sintética 7C.1
 
-> **Estado:** 7A diseñó y 7B define una propuesta técnica de MVP; no hay implementación ni aprobación comercial. Nada de lo propuesto debe interpretarse como oferta, cotización, aceptación o compromiso de entrega. En caso de diferencia, el contrato MVP de 7B y `ORDER_MVP_DECISIONS.md` prevalecen sobre las alternativas más amplias de 7A. Toda decisión de negocio listada allí sigue **pendiente de aprobación**.
+> **Estado:** se implementó únicamente 7C.1, backend aislado para solicitudes sintéticas con usuarios y fixtures en Mongo local/base `_test`. La implementación no tiene aprobación comercial ni permite solicitudes reales. Nada debe interpretarse como oferta, cotización, aceptación o compromiso de entrega. Las decisiones de negocio de `ORDER_MVP_DECISIONS.md` siguen **pendientes de aprobación**.
 
-> **Lectura normativa:** las secciones de ciclo y opciones amplias que siguen se conservaron como diseño exploratorio de 7A. Para el alcance mínimo actual de 7B, solo aplica el recorte explícito de §1 y el contrato/gates de [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md). Las menciones de fecha, delivery, imágenes, cotización, estados posteriores, versiones, transición o índices operativos son extensiones hipotéticas, no campos ni funciones del MVP.
+> **Lectura normativa:** las secciones de ciclo y opciones amplias que siguen se conservaron como diseño exploratorio de 7A; el contrato de 7B conserva gates pendientes. Para el código actual, solo está implementada 7C.1 conforme a §15 y la matriz actualizada de [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md). Las menciones de fecha, delivery, imágenes, cotización, estados posteriores, versiones o transición siguen siendo diferidas, no funciones implementadas.
 
 ## 1. Alcance y límites
 
-Etapas 7A/7B documentan el ciclo, un MVP técnico propuesto, contratos conceptuales, gates de negocio, persistencia y pruebas. No crean endpoints, schemas ejecutables, formularios, colecciones/índices, almacenamiento de imágenes, mensajes, asignaciones, pedidos de prueba ni cambios a funciones actuales. No modifican precios, catálogo, carrito, autenticación ni perfiles. El MVP técnico aislado no está autorizado para uso con clientes reales.
+Etapas 7A/7B documentaron el ciclo, un MVP técnico propuesto, contratos conceptuales, gates de negocio, persistencia y pruebas. 7C.1 implementa solo el API de backend de prueba con fixtures sintéticos. No añade formularios ni cambia frontend, precios, catálogo demo, carrito, autenticación ni perfiles. No está autorizado para uso con clientes reales.
 
 **Fuera de alcance de 7A:** pagos; ofertas o precios nuevos; aceptación comercial automática; paneles/operaciones EMPLOYEE o ADMIN; alta de mensajes; notificaciones automáticas; carga/descarga de archivos; política de entrega/cancelación; migraciones y cambios de producto.
 
 ### Estado de Etapa 7B
-La propuesta mínima para una futura etapa de implementación aislada es: CUSTOMER autenticado y activo crea una solicitud; el servidor conserva `RECEIVED` y el evento inicial; CUSTOMER lista y consulta solo sus solicitudes. Idempotencia, validación de catálogo, CSRF/Origin y propiedad son requisitos del contrato. No hay transición de estado, emisión/aceptación de cotización, preparación, cobro, notificación, entrega, dirección, imagen o mensajes. El payload de prueba solo puede aceptar fixtures sintéticos bajo una barrera de entorno `test` aprobada; no habilita catálogo comercial ni producción.
+La propuesta mínima de 7B fue implementada de forma aislada en 7C.1: CUSTOMER autenticado y activo crea una solicitud sintética; el servidor conserva `RECEIVED` y el evento inicial; CUSTOMER lista y consulta solo sus solicitudes. Idempotencia, fixture elegible, CSRF/Origin y propiedad se aplican en backend. No hay transición de estado, emisión/aceptación de cotización, preparación, cobro, notificación, entrega, dirección, imagen o mensajes. El gate impide habilitar el API fuera de entorno `test` y de Mongo local `_test`.
 
-La propuesta técnica puede probarse con base `_test` y cuentas sintéticas, pero **no está lista para implementar en producción ni habilitar solicitudes reales**. Las decisiones y gates se registran en [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md).
+La implementación puede probarse con base `_test` y cuentas/fixtures sintéticas, pero **no está lista para producción ni habilita solicitudes reales**. Las decisiones y gates pendientes permanecen en [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md).
 
 ## 2. Auditoría de capacidades actuales
 
@@ -22,7 +22,7 @@ La propuesta técnica puede probarse con base `_test` y cuentas sintéticas, per
 | Catálogo | FastAPI sirve categorías/productos `is_demo`; productos exponen estados `available`, `quote_required`, `unavailable`; Next consulta API sin caché y mapea a modelo camelCase. | La información es sintética. Ni estado, nombre, ID, precio ni `MXN` de demo constituyen catálogo/oferta comercial. |
 | Personalización y carrito | Detalle local permite cantidad 1–20, texto hasta 500 caracteres y hasta 3 archivos JPG/PNG/WebP de 5 MiB. Context mantiene líneas, snapshots y objetos `File` solo en memoria. | No hay persistencia, envío, reserva ni creación de pedido; al recargar se pierde. Límites UI no son validación de servidor ni contrato aprobado. |
 | Cuenta | Registro crea CUSTOMER activo con `email_verified=false`; login admite CUSTOMER activo no verificado. Sesión HttpOnly, Origin/CSRF en mutaciones; perfil privado actualmente permite solo teléfono. | No existe verificación/envío de correo. Aún no hay autorización de pedidos ni preferencias/dirección. |
-| API/DB | FastAPI/Pydantic, PyMongo Async y Mongo. ID interno ObjectId se serializa explícitamente como hexadecimal; timestamps UTC; errores de persistencia genéricos. | No existe `orders`, ruta, schema, repositorio, índice, archivo o pedido persistido. |
+| API/DB | FastAPI/Pydantic, PyMongo Async y Mongo. En 7C.1 existen schema/repository y endpoints sintéticos gated; ObjectId hexadecimal, timestamps UTC, historial inicial y restricciones de fixture. | La colección/índices son lazy y se crean solo en entorno `test` sobre Mongo loopback `_test`; no hay rutas de negocio ni habilitación comercial. |
 
 ## 3. Lenguaje del ciclo: no confundir solicitud con pedido aceptado
 
@@ -82,7 +82,7 @@ No incluir en el primer modelo los objetos `OrderMessage`, asignaciones de emple
 
 **No aceptado del cliente:** propietario/rol/actor, status, timestamps, precio, moneda, impuestos, descuento, total, disponibilidad, asignación, `accepted_at`, campos de auditoría o URL de archivo. `extra="forbid"` recomendado al implementar.
 
-## 6. Contrato REST futuro (no implementado ni congelado)
+## 6. Contrato REST de diseño 7B (histórico; limitado por implementación 7C.1)
 
 Prefijo propuesto `/api/orders`, alineado con rutas FastAPI actuales. Esquemas, límites finales y filtros se fijan en la fase de implementación.
 
@@ -109,25 +109,25 @@ No diseñar/crear ahora: `PATCH` de estado, aceptar cotización, mensajes, archi
 
 ## 7. Persistencia, atomicidad, concurrencia e índices propuestos
 
-Colección futura `orders` (nombre por confirmar). Ninguna colección ni índice se crea en 7A.
+En 7A no existían colección ni índices. 7C.1 implementa una colección `orders` sintética; se crea perezosamente al POST autorizado, únicamente en Mongo loopback con DB `_test`.
 
-Índices iniciales candidatos, a validar contra consultas:
+Índices iniciales (los primeros dos implementados solo para test):
 - `{customer_id: 1, created_at: -1, _id: -1}` para historial propio y paginación estable.
 - `{status: 1, updated_at: 1}` solo cuando exista cola operativa y un flujo autorizado de empleados; diferir si no se consulta en MVP cliente.
-- índice único de `{customer_id: 1, idempotency_key: 1}` con política clara para valores ausentes/legacy; definir si la clave vive en documento/entidad separada y periodo de retención. No TTL sin retención aprobada.
+- índice único de `{customer_id: 1, idempotency_key_hash: 1}`; la clave cruda no se persiste. No TTL sin retención aprobada.
 - No agregar índices de status, delivery, fechas o referencias de archivo por anticipación sin consultas reales. No proponer borrado TTL de pedidos; no debe borrar historia comercial inadvertidamente.
 
 La creación inicial del documento y su primer evento embebido puede ser una única escritura Mongo atómica. Para futuras transiciones, usar filtro condicional por `_id`, `status` esperado y `version`, actualizar estado/version y append de historia en una sola operación; competencia produce `409` y el cliente vuelve a cargar. Si historial separado resulta necesario, definir soporte de transacciones (replica set/cluster), outbox o compensación verificable antes de habilitar la operación. No afirmar que transacciones están disponibles en cada despliegue. No responder `201` antes de que la escritura durable necesaria termine. Fallo de DB: error genérico y ninguna confirmación falsa.
 
 ## 8. Seguridad, roles y ownership (principios; MVP acotado en 7B)
 
-- Solo CUSTOMER autenticado crea solicitudes en la fase inicial propuesta. Identidad activa y rol se vuelven a resolver desde sesión actual en backend; cambio de rol/inactivación debe surtir efecto en petición siguiente.
+- En 7C.1, solo CUSTOMER autenticado crea solicitudes sintéticas. Identidad activa y rol se resuelven desde sesión; cada ruta además exige peer HTTP inmediato loopback. Este guard no sustituye configuración de red segura frente a proxies.
 - Cada `GET` aplica `customer_id == authenticated_user._id`; cada ID de pedido se autoriza contextualmente. UUID/ObjectId difícil de adivinar no es control de acceso. Pruebas explícitas A↔B obligatorias.
 - Toda mutación cookie-auth requiere Origin confiable, CSRF y CORS explícito/credentials alineados con configuración actual; `SameSite=Lax` es defensa adicional, no reemplazo. CORS no es autorización.
 - Body Pydantic estricto (`extra="forbid"`); no confiar en campos cliente para identidad, rol, status, ownership, total ni actor. Sanitizar mensajes de error y no devolver stack trace ni documento Mongo completo.
 - Aplicar límites de body, líneas, cantidades, texto, rate limiting de creación/reintento y tamaño total de archivos futuro. El rate limit específico de órdenes necesita política independiente, no reutilizar silenciosamente el rate limit de login.
 - Crear solicitud solo después de evaluar política de `email_verified`. Actualmente email no verificado no impide login y no existe verificación. **Recomendación de producción:** exigir un contacto verificado antes de solicitudes con seguimiento/notificaciones; no implementar la verificación como parte de 7A ni afirmar que está disponible. Para pruebas/local, usar cuentas sintéticas y política explícita de entorno.
-- No almacenar secretos o token idempotente en logs. Guardar clave solo según diseño seguro; considerar persistir hash/huella en vez de clave literal y evitar incluir cuerpo sensible en logs.
+- No almacenar secretos o token idempotente en logs. 7C.1 persiste solo digest SHA-256 de la clave y hash canónico de request; sin TTL, con política comercial de retención pendiente.
 
 ## 9. Imágenes de referencia: decisión técnica pendiente (excluidas de 7B)
 
@@ -197,3 +197,19 @@ Antes de una etapa que implemente pedidos, producto/negocio debe aprobar: cuenta
 - **Diseñado/propuesto:** recomendación escrita en esta etapa, pendiente de revisión técnica o aprobación.
 - **Pendiente de negocio:** requiere respuesta del negocio antes de afirmar una regla.
 - **Diferido:** fuera de 7A y no autorizado por este documento.
+
+## 15. Implementación acotada de Etapa 7C.1
+
+Esta subsección registra el código implementado. No cancela ni resuelve las puertas de negocio anteriores.
+
+- Solo se publican `POST /api/orders`, `GET /api/orders` y `GET /api/orders/{order_id}` cuando `PINCAKES_ENVIRONMENT=test` y `PINCAKES_TEST_ORDER_API_ENABLED=true`. La bandera está apagada por defecto. El gate falla cerrado para valores efectivos no válidos, tanto al construir la app como en cada solicitud; con bandera apagada, las rutas no aparecen en OpenAPI.
+- El target exige URI Mongo plana `mongodb://localhost|127.0.0.1|[::1][:27017]/` sin credenciales, path DB, query ni opciones y base cuyo nombre completo coincida con `[A-Za-z0-9_-]+_test`. Cada request verifica peer inmediato loopback. El script exige confirmación explícita, enlaza Uvicorn a `127.0.0.1` en puerto efímero e inspecciona sockets efectivos; esta verificación no sustituye una topología de red segura tras proxies.
+- CUSTOMER debe estar autenticado, activo y con rol actual `CUSTOMER`. POST requiere Origin exacto, CSRF y `Idempotency-Key` de 16–128 caracteres permitidos. CORS permite ese header solo con el gate habilitado. GET siempre deriva owner de sesión; detalle ajeno e inexistente usa el mismo 404.
+- El servidor solo admite hasta 20 líneas, cantidad entera estricta 1–20, instrucciones hasta 500 caracteres e IDs ObjectId hex. Campos extra se rechazan. Por cada línea vuelve a consultar producto con `is_demo=true`, `order_test_fixture=true` y availability `available` o `quote_required`; además exige categoría `is_demo=true` y `is_active=true`. No copia campos financieros ni los acepta desde input.
+- Documento inicial guarda `RECEIVED`, historial inicial, timestamps UTC, versión 1, customer_id, snapshots mínimos de producto, hash canónico del body y SHA-256 de la clave idempotente. No guarda clave raw, precio, moneda ni total. Índices: único `{customer_id, idempotency_key_hash}` y consulta `{customer_id, created_at DESC, _id DESC}`. No hay TTL.
+- Repetición con owner/clave/body iguales devuelve el documento existente; body distinto devuelve 409. La inserción concurrente recupera el registro bajo el índice único. La respuesta no expone `actor_id` y el mensaje especifica que la solicitud sintética no es aceptación comercial.
+- Listado paginado con límite 1–50 (default 10), cursor opaco acotado y orden estable `created_at DESC, _id DESC`. Serialización mediante allowlist.
+- `backend/scripts/verify_order_requests.py` es un test de integración opcional. Solo apunta a la DB efectiva coincidente y `_test`, exige `--authorize-test-database`, crea dos usuarios CUSTOMER y fixture únicos, prueba requests concurrentes de dos owners y reintento idéntico concurrente, verifica persistencia/propiedad/idempotencia/índices/404. Limpia solo IDs exactos si revalida owners e inventario; requiere borrar exactamente dos órdenes; si falla conserva los datos sintéticos. No se debe ejecutar contra catálogo demo compartido ni cualquier servicio real.
+- Automatización asociada: `backend/tests/test_config.py` y `backend/tests/test_orders.py`. Los tests con fake no prueban Mongo real. Resultado de auditoría: backend 94 passed; Ruff y `pip check` limpios; integración Mongo local `pin_cakes_orders_7c1_audit_test` PASS con limpieza 2 users, 2 orders, 1 product y 2 sessions. Frontend: 40 tests, lint y build pasaron; `npm audit` 0 vulnerabilidades. Frontend no fue modificado.
+
+No implementado en 7C.1: frontend o submit desde carrito; solicitudes a clientes reales; catálogo/precios comerciales; pagos; fecha, entrega, dirección o teléfono copiado; archivos/imágenes; cancelación/transiciones; paneles employee/admin; emails/notificaciones; retención/TTL; activación en development/production. 7C.2 permanece fuera de esta etapa.

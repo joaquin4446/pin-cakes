@@ -11,7 +11,12 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.customers import router as customers_router
 from app.api.routes.health import router as health_router
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, get_settings, validate_test_order_configuration
+
+
+def _order_api_authorized(settings: Settings) -> bool:
+    """Only publish order routes when the test-only isolation gate is enabled."""
+    return settings.environment == "test" and settings.test_order_api_enabled
 
 
 @asynccontextmanager
@@ -35,6 +40,8 @@ async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the API application with explicit, validated runtime settings."""
     resolved_settings = settings or get_settings()
+    if resolved_settings.test_order_api_enabled:
+        validate_test_order_configuration(resolved_settings)
     docs_url = "/docs" if resolved_settings.docs_enabled else None
     redoc_url = "/redoc" if resolved_settings.docs_enabled else None
     openapi_url = "/openapi.json" if resolved_settings.docs_enabled else None
@@ -67,12 +74,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=[str(origin).rstrip("/") for origin in resolved_settings.cors_origins],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Accept", "Content-Type", "X-CSRF-Token"],
+        allow_headers=[
+            "Accept",
+            "Content-Type",
+            "X-CSRF-Token",
+            *(["Idempotency-Key"] if _order_api_authorized(resolved_settings) else []),
+        ],
     )
     application.include_router(health_router, prefix="/api")
     application.include_router(catalog_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")
     application.include_router(customers_router, prefix="/api")
+    if _order_api_authorized(resolved_settings):
+        from app.api.routes.orders import router as orders_router
+
+        application.include_router(orders_router, prefix="/api")
     return application
 
 

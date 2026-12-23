@@ -65,6 +65,30 @@ La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confi
 - `created_at` se fija al insertar y permanece estable; `updated_at` se actualiza al modificar. Fallos de Mongo responden 503 genérico. GET no hace escritura y liveness no depende de Mongo.
 - El frontend 6D.2 de `/mi-cuenta` consume estos endpoints desde el navegador con cookie incluida; conserva CSRF solo en memoria React y lo envía por header al hacer PATCH. FastAPI continúa validando sesión, rol, Origin, CSRF y propiedad. Dirección, preferencias, verificación del teléfono, pedidos y cambios de datos de User no están incluidos.
 
+## Etapa 7C.1 — API aislada de solicitudes sintéticas (solo test)
+
+Implementación exclusivamente backend de `POST /api/orders`, `GET /api/orders` y `GET /api/orders/{order_id}` para CUSTOMER autenticados, limitados a fixtures sintéticos. `RECEIVED` significa que se persistió una solicitud de prueba; no representa aceptación comercial ni compromiso de entrega. No hay checkout, interfaz frontend, precios/totales, pagos, fechas/entrega, operación privilegiada ni uso de catálogo demo como oferta comercial.
+
+El API está apagado por defecto. Para habilitarlo se requiere `PINCAKES_ENVIRONMENT=test`, `PINCAKES_TEST_ORDER_API_ENABLED=true`, URI Mongo plana sin credenciales/opciones hacia `localhost`, `127.0.0.1` o `[::1]` (puerto ausente/27017) y nombre de base que termine exactamente en `_test`. La configuración se valida al construir la app y por solicitud; cada request a pedidos exige además un peer HTTP loopback. Una configuración no válida falla cerrada y las rutas no se publican en OpenAPI. No ejecutar contra `pin_cakes_catalog_demo` ni bases compartidas. El registro de `Idempotency-Key` en CORS solo existe con el gate autorizado.
+
+El fixture de producto requiere `is_demo=true`, `order_test_fixture=true`, disponibilidad `available` o `quote_required` y categoría demo activa; no se guarda ningún dato financiero. La clave idempotente se guarda solo como SHA-256, está scoped por cliente con índice único y se compara contra hash canónico del payload. Listado/detalle son owner-scoped; claves CSRF/Origin continúan obligatorias para POST y un ID ajeno responde igual que uno inexistente.
+
+Pruebas automatizadas:
+
+```powershell
+python -m pytest
+```
+
+La integración real es deliberada y opcional; requiere una base local `_test` previamente aislada, ambiente/configuración efectiva `test` y confirmación explícita. Usa únicamente usuarios CUSTOMER, categoría/producto fixtures generados por la ejecución, servidor loopback y limpia selectivamente los IDs de esa corrida solo si todas las aserciones pasan. Si falla, deja evidencia sintética para diagnóstico:
+
+```powershell
+python -m scripts.verify_order_requests --database pin_cakes_orders_test --authorize-test-database
+```
+
+La integración comprueba dos CUSTOMER que envían solicitudes simultáneamente, reintentos concurrentes con la misma clave y persistencia/ownership de ambos. El runner inspecciona los sockets reales de Uvicorn y falla si alguno no es loopback. Un proceso de app con pedidos habilitados no debe exponerse a una red pública; el guard rechaza peers HTTP no loopback, pero no se debe interpretar como sustituto de configurar una red local segura, especialmente si en el futuro se introduce un proxy inverso.
+
+No usar este script contra producción, staging, URI con opciones/credenciales, bases compartidas ni datos reales. Esta etapa termina en 7C.1; 7C.2 y cualquier activación comercial requieren autorización y decisiones posteriores separadas.
+
 ## Integración con Next.js (Etapa 5C)
 
 El frontend usa `fetch` server-side desde Next.js hacia el origen de esta API (`http://127.0.0.1:8000` por defecto). Configura `PINCAKES_API_BASE_URL` en el proceso Next.js si el origen cambia; no se usa `NEXT_PUBLIC_`. Las peticiones mandan `cache: "no-store"`, así que cada render solicita datos nuevos y no depende de revalidación/caché de Next. Para desarrollo local: iniciar MongoDB, arrancar Uvicorn en el puerto 8000, cargar el seed si hace falta y después iniciar Next en el puerto 3000. El frontend conserva búsqueda/categoría/orden local sobre la lista leída y diferencia un 404 real de un 503 o fallo de conexión.

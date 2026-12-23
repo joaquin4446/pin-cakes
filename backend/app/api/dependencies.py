@@ -1,16 +1,36 @@
 from collections.abc import Callable
+from ipaddress import ip_address
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
+from app.core.config import validate_test_order_configuration
 from app.repositories.sessions import csrf_token_matches, find_valid_session
 
 
 def get_database(request: Request) -> AsyncDatabase:
     """Return the app-owned database; tests can override this dependency."""
     return request.app.state.database
+
+
+def require_test_order_api(request: Request) -> None:
+    """Re-check configuration and require a loopback peer for every order request."""
+    try:
+        validate_test_order_configuration(request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Not found",
+        ) from exc
+    peer = request.client.host if request.client is not None else None
+    try:
+        is_loopback = peer is not None and ip_address(peer).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
 async def get_auth_context(
