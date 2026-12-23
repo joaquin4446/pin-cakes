@@ -28,14 +28,24 @@
 - Datos sintéticos creados por la comprobación fueron borrados selectivamente; quedan 0 usuarios, sesiones ni límites en la base de prueba. No se tocó la base del catálogo ni registros ajenos.
 - Documentación backend, contrato y decisiones actualizados. Revisión final: diff limitado a backend, pruebas y documentación; `git diff --check` limpio. La publicación se gestiona como paso de cierre de esta etapa; no se implementó integración Next ni feature fuera de alcance.
 
-## Etapa 6C — frontend básico de autenticación (implementación validada; integración HTTP pendiente)
+## Etapa 6C — frontend básico de autenticación (implementación validada)
 - Agregado cliente de navegador para registro/login/me/logout usando fetch, credenciales incluidas, errores de red/HTTP genéricos y CSRF por header únicamente para logout.
 - AuthProvider consulta sesión al iniciar; identidad y CSRF permanecen en memoria React. 401 significa anónimo; fallos temporales conservan estado previo y presentan estado indeterminado.
 - Rutas `/registro`, `/iniciar-sesion`, `/mi-cuenta`, navegación condicional, logout con limpieza de carrito tras 204 y páginas noindex.
 - Tests frontend: 35/35 aprobados; ESLint, build de producción y `npm audit --audit-level=moderate` aprobados (0 vulnerabilidades). `git diff --check` limpio.
-- Navegador local comprobó render de registro, validaciones accesibles y menú móvil a 390 px sin overflow horizontal. API local respondió health 200 y preflight CORS 200 con credenciales para `http://localhost:3000`; `/me` sin cookie devolvió 401 y la UI inició como anónima. No se crearon usuarios ni se ejecutó un flujo end-to-end con cuenta autenticada.
-- `.env.example` documenta el origen público local; `.env.local` permanece ignorado. La publicación y el cierre definitivo de etapa quedan pendientes.
+- `.env.example` documenta el origen público local; `.env.local` permanece ignorado.
+- La integración HTTP real y el cierre de validación se registran en la subsección 6C.1.
 - No se implementan verificación/recuperación de correo, pedidos, checkout, pagos, cambios de contraseña, roles de administración ni endpoints adicionales.
+
+## Etapa 6C.1 — validación E2E local de autenticación (completada)
+- Entorno de navegador real: Next.js `http://localhost:3000` → FastAPI `http://localhost:8000` → MongoDB Community local, con base exclusiva `pin_cakes_auth_6c_test`. `.env` no se modificó y el catálogo no se tocó.
+- Flujos E2E: cuenta CUSTOMER sintética registrada (201), login válido (200), `/mi-cuenta` conserva sesión tras recarga y en otra pestaña del mismo contexto, contraseña incorrecta muestra mensaje genérico, CSRF ausente/rechazado produce 403 sin invalidar sesión, logout con CSRF correcto responde 204 y `/me` posterior 401. Registro duplicado responde 409 con mensaje esperado.
+- Cookie de login inspeccionada sin imprimir valor: presente, HttpOnly, SameSite=Lax y Path=/api; Secure no está habilitado en HTTP de desarrollo (en producción la configuración lo fuerza). Mongo guardó hash de contraseña y hashes de sesión/CSRF; nunca se persistieron valores en claro. Se confirmaron revocación y 401 posterior.
+- Responsive en `/mi-cuenta` a anchos 390, 768 y 1440 px: sin overflow horizontal y navegación/logout disponibles. A 390 px el viewport medido por CSS fue 375 px por el scrollbar/entorno del navegador; no hubo desbordamiento de documento. Registro ya revisado a esos anchos; foco visible y labels presentes. Matriz de teclado completa y validación de build de producción en navegador no forman parte de lo comprobado.
+- Hallazgos reproducibles corregidos: `/mi-cuenta` no ofrecía header/logout (ahora reutiliza SiteHeader/SiteFooter); Next advertía por smooth scroll (se agregó `data-scroll-behavior="smooth"` recomendado por su documentación); formulario prometía transmisión segura y ausencia de almacenamiento local de contraseña de forma absoluta (reemplazado por recomendación de contraseña segura).
+- Pruebas finales: frontend `npm test` 35/35; ESLint sin errores; build de producción Next exitoso; `npm audit --omit=dev` 0 vulnerabilidades. Backend pytest 62/62, Ruff limpio, `pip check` sin requisitos rotos. Diagnósticos de editor de los tres archivos cambiados sin errores.
+- Los documentos sintéticos (1 usuario CUSTOMER y 2 sesiones generadas durante pruebas) se borraron de forma selectiva por el email sintético; no se borró base ni colecciones completas. No hubo commit/push en esta validación.
+- Limitaciones: no se forzó indisponibilidad de API en navegador, ni se comprobó throttling/rate-limit por HTTP en esta pasada; errores de transporte/status están cubiertos en tests. Las respuestas 401 de `/me` al iniciar sesión anónima son esperadas, aunque DevTools las registra como errores HTTP. Sin certificado TLS, por eso Secure=false solo en este entorno local.
 
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.

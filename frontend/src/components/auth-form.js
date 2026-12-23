@@ -127,7 +127,7 @@ export default function AuthForm({ mode }) {
       ) : (
         <p className="text-center text-sm text-brand-ink/80">¿Aún no tienes cuenta? <Link className="font-semibold text-link" href="/registro">Regístrate</Link></p>
       )}
-      <p className="text-xs leading-5 text-brand-ink/70">Tu contraseña se envía de forma segura a Pin Cakes y nunca se guarda en este dispositivo.</p>
+      <p className="text-xs leading-5 text-brand-ink/70">Usa una contraseña segura que no compartas con otras personas.</p>
     </form>
   );
 }
