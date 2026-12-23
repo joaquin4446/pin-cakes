@@ -1,4 +1,4 @@
-# Pin Cakes API (Etapa 6B)
+# Pin Cakes API (Etapa 6D.1)
 
 API independiente de FastAPI, Python 3.13, Pydantic y PyMongo Async. Implementa liveness y lectura pública del catálogo sintético. En la etapa 5C, Next.js consulta estos endpoints desde Server Components; el navegador no conecta directamente a MongoDB ni a FastAPI.
 
@@ -57,6 +57,14 @@ La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confi
 - Dependencias reutilizables permiten consultar identidad, exigir usuario activo, rol CUSTOMER/EMPLOYEE/ADMIN, validar CSRF y Origin. No se crean cuentas privilegiadas ni rutas administrativas en 6B.
 - CORS usa lista exacta de orígenes, habilita credenciales y permite `X-CSRF-Token`; nunca combinar wildcard con credenciales. Next.js todavía no consume estas rutas ni integra formularios.
 
+## Perfil privado de cliente (Etapa 6D.1)
+
+- `GET /api/customers/me/profile` devuelve el perfil del CUSTOMER autenticado. Si aún no existe, devuelve `200` con `phone`, `created_at` y `updated_at` en `null`, sin insertar documento.
+- `PATCH /api/customers/me/profile` crea o actualiza de forma atómica el perfil propio. El cuerpo estricto solo acepta `phone` (requerido; admite `null` para borrar). Se recortan espacios, la cadena vacía se normaliza a `null`, y los teléfonos admiten de 7 a 15 dígitos, `+` inicial opcional y separadores permitidos; máximo 32 caracteres.
+- El propietario se obtiene siempre de la identidad autenticada, nunca del cuerpo o query. Ambos endpoints exigen rol `CUSTOMER`; PATCH además exige Origin exacto y CSRF válido. Las respuestas son allowlist y no incluyen datos de User. Mongo usa la colección `customer_profiles`, relación ObjectId única `user_id` e índice `customer_profile_user_unique`.
+- `created_at` se fija al insertar y permanece estable; `updated_at` se actualiza al modificar. Fallos de Mongo responden 503 genérico. GET no hace escritura y liveness no depende de Mongo.
+- El formulario de `/mi-cuenta` queda para 6D.2. Dirección, preferencias, verificación del teléfono, pedidos y cambios de datos de User no están incluidos.
+
 ## Integración con Next.js (Etapa 5C)
 
 El frontend usa `fetch` server-side desde Next.js hacia el origen de esta API (`http://127.0.0.1:8000` por defecto). Configura `PINCAKES_API_BASE_URL` en el proceso Next.js si el origen cambia; no se usa `NEXT_PUBLIC_`. Las peticiones mandan `cache: "no-store"`, así que cada render solicita datos nuevos y no depende de revalidación/caché de Next. Para desarrollo local: iniciar MongoDB, arrancar Uvicorn en el puerto 8000, cargar el seed si hace falta y después iniciar Next en el puerto 3000. El frontend conserva búsqueda/categoría/orden local sobre la lista leída y diferencia un 404 real de un 503 o fallo de conexión.
@@ -75,7 +83,7 @@ MongoDB se configura con `PINCAKES_MONGODB_URI`, `PINCAKES_MONGODB_DATABASE` y `
 python -m pytest
 ```
 
-Las pruebas pytest cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, registro/hash/duplicados, sesión/CSRF, throttling, rol dinámico, 404 y 503. Se usa `httpx2` con el `TestClient` de Starlette; estas pruebas no sustituyen una validación HTTP de Mongo real. Para la validación manual, usar una base local nueva terminada en `_test`, registrar únicamente usuarios sintéticos y borrar solo los datos creados por la prueba. La suite pytest con fakes no inicia Mongo real.
+Las pruebas pytest cubren salud, configuración, modelos, rutas con repositorios fake, serialización BSON/JSON, guardas del seed, registro/hash/duplicados, sesión/CSRF, throttling, rol dinámico, perfil propio, 404 y 503. Se usa `httpx2` con el `TestClient` de Starlette; estas pruebas no sustituyen una validación HTTP de Mongo real. Para la validación manual, usar una base local nueva terminada en `_test`, registrar únicamente usuarios sintéticos y borrar solo los datos creados por la prueba. La suite pytest con fakes no inicia Mongo real. La Etapa 6D.1 también se verificó manualmente contra Mongo local: dos clientes, GET vacío, PATCH protegido, aislamiento de lecturas, índice único, fechas y lectura tras volver a iniciar el proceso API; los datos se limpiaron selectivamente.
 
 ## Cargar catálogo sintético
 
@@ -87,6 +95,6 @@ python -m scripts.seed_catalog
 
 El comando crea índices únicos por slug y un índice de consulta; hace upsert de las categorías/productos demo (marcados `is_demo`) y muestra conteos insertados/actualizados. Es repetible, no elimina colecciones ni documentos ajenos y se niega a ejecutarse en `production`, con hosts no locales o nombres de base que no parezcan de desarrollo/prueba. El cliente usa `tz_aware=True` para que las fechas BSON UTC satisfagan el contrato de fecha con zona horaria de la API. Los textos/precios/fechas son los mismos valores ficticios del catálogo frontend; no son ofertas comerciales. Los endpoints de lectura filtran `is_demo: true` para no exponer accidentalmente registros ajenos al catálogo sintético.
 
-## Límites de 6B
+## Límites de 6D.1
 
 No se implementan pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Tampoco se implementan verificación/recuperación de correo, cambio de contraseña, gestión de sesiones concurrentes o bootstrap administrativo. La suite automatizada usa fakes; la verificación manual en Mongo local no equivale a pruebas de despliegue TLS/proxy productivo.

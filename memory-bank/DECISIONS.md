@@ -40,6 +40,13 @@
 - El carrito temporal solo se limpia después de logout HTTP 204; fallos mantienen datos/estado para no reportar éxito falso.
 - Origen local recomendado: frontend `http://localhost:3000`, API `http://localhost:8000`; CORS permite exactamente el origen del frontend.
 
+## Etapa 6D.1 — perfil básico persistente (backend)
+- Perfil separado en `customer_profiles` con relación 1:1 a `users._id` mediante ObjectId e índice único `customer_profile_user_unique`; no mutar el documento User como parte de esta etapa.
+- Único campo mutable aprobado: teléfono opcional. Dirección y preferencias requieren aprobación posterior de reglas y privacidad. Null/vacío limpia; trim, formato telefónico flexible de 7–15 dígitos; no se verifica ni se exige prefijo país.
+- Perfil inexistente en GET se representa con tres campos null y no genera escritura. PATCH usa upsert atómico: `created_at` solo al insertar, `updated_at` en cada cambio.
+- Owner ID procede de la identidad recargada desde Mongo en la sesión. Solo CUSTOMER; PATCH exige además Origin y CSRF existentes. No se añade autorización al frontend como sustituto.
+- Índice idempotente y lazy en PATCH; health/startup siguen independientes de Mongo. Errores DB son 503 genérico y las respuestas usan allowlist.
+
 ## Aprobadas en Etapa 1 / 1B
 
 | Decisión | Motivo / condición |

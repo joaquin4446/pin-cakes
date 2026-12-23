@@ -21,13 +21,12 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 - `AuthRateLimit`: `_id` determinista hash de dimensión y valor, contador, `window_started_at`, `expires_at`; índice TTL para limpieza. Email e IP se limitan en dimensiones independientes y no se guardan en claro; un login exitoso no elimina el presupuesto compartido de IP.
 - Login permite usuarios CUSTOMER activos no verificados, pero `email_verified` sigue siendo falso y no implica autorización de pedidos.
 
-## CustomerProfile
-- `user_id`: referencia única a `User` con rol CUSTOMER.
-- `phone`, `address`: opcionales, minimizados y editables por propietario.
-- `contact_preferences`: preferencias permitidas; esquema pendiente.
-- `updated_at`.
-
-Perfil puede vivir embebido en User si ciclo de vida y acceso son simples; mantener separado solo si minimiza acceso/cambios o mejora privacidad. Índice único por `user_id` si colección propia.
+## CustomerProfile (implementado en Etapa 6D.1; colección propia)
+- `user_id` BSON `ObjectId` obligatorio, referencia a `users._id`; índice único `customer_profile_user_unique` para relación 1:1.
+- `phone` string opcional o null. Admite 7–15 dígitos, `+` opcional inicial y separadores comunes; trim exterior y null/vacío para limpiar. No equivale a verificación.
+- `created_at` y `updated_at` UTC: creación solo en el upsert inicial; `updated_at` cambia en cada PATCH.
+- Identidad/propiedad se deriva de la sesión autenticada. No se copia email/nombre/rol ni se acepta `user_id` desde el cliente.
+- No incluye dirección ni preferencias: se posponen hasta aprobación explícita de campos, minimización y políticas comerciales. Tampoco incorpora pedido, imagen o pagos.
 
 ## Product y Category
 ## Contrato implementado en Etapa 5B (solo catálogo sintético)
@@ -38,7 +37,7 @@ Perfil puede vivir embebido en User si ciclo de vida y acceso son simples; mante
 - Índices: `category_slug_unique`, `product_slug_unique` y consulta de producto por `category_id`, `availability`, `name`.
 - El seed solo carga registros ficticios alineados con `frontend/src/data/demo-catalog.js`; precios, moneda, popularidad y fechas no son datos aprobados del negocio. No hay imágenes comerciales ni referencias de clientes.
 
-Las entidades de User y CustomerProfile anteriores son conceptuales/no implementadas. Los contratos de Product/Category fuera de la subsección implementada siguen sirviendo de referencia futura; evitar confundirlas con datos comerciales aprobados. No usar float para dinero.
+User y CustomerProfile cuentan con las implementaciones descritas arriba. Los contratos de Product/Category fuera de la subsección implementada siguen sirviendo de referencia futura; evitar confundirlos con datos comerciales aprobados. No usar float para dinero.
 
 ## Order
 - `id`: ID persistente, público no secuencial recomendado; no sustituye autorización.

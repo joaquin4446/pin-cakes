@@ -63,6 +63,18 @@ class FakeCollection:
         return type("UpdateResult", (), {"modified_count": 1})()
 
     async def find_one_and_update(self, query: dict[str, Any], update: Any, **kwargs: Any) -> dict[str, Any]:
+        if "user_id" in query:
+            record = next(
+                (item for item in self.documents if item.get("user_id") == query["user_id"]),
+                None,
+            )
+            now = update["$set"]["updated_at"]
+            if record is None:
+                record = {"_id": ObjectId(), "user_id": query["user_id"]}
+                self.documents.append(record)
+                record.update(update.get("$setOnInsert", {}))
+            record.update(update["$set"])
+            return record.copy()
         key = query["_id"]
         record = next((item for item in self.documents if item.get("_id") == key), None)
         now = datetime.now(UTC)
@@ -87,7 +99,7 @@ class FakeDatabase:
         self.collections = {name: FakeCollection() for name in ("users", "sessions", "auth_rate_limits")}
 
     def __getitem__(self, name: str) -> FakeCollection:
-        return self.collections[name]
+        return self.collections.setdefault(name, FakeCollection())
 
 
 def setup_client() -> tuple[TestClient, FakeDatabase, dict[str, Any]]:
@@ -171,6 +183,80 @@ def test_login_me_and_logout_revoke_session_and_rotate_csrf() -> None:
         assert logout.status_code == 204
         assert database["sessions"].documents == []
         assert client.get("/api/auth/me").status_code == 401
+
+
+def test_customer_profile_is_private_persistent_and_csrf_protected() -> None:
+    client, database, user = setup_client()
+    with client:
+        login = client.post(
+            "/api/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+        assert login.status_code == 200
+        csrf = login.json()["csrf_token"]
+
+        empty = client.get("/api/customers/me/profile")
+        assert empty.status_code == 200
+        assert empty.json() == {"phone": None, "created_at": None, "updated_at": None}
+        assert database["customer_profiles"].documents == []
+
+        unauthorized = client.patch(
+            "/api/customers/me/profile", json={"phone": "+1 415 555 0132"},
+            headers={"Origin": ORIGIN},
+        )
+        assert unauthorized.status_code == 403
+        bad_origin = client.patch(
+            "/api/customers/me/profile", json={"phone": "+1 415 555 0132"},
+            headers={"Origin": "https://evil.example", "X-CSRF-Token": csrf},
+        )
+        assert bad_origin.status_code == 403
+        saved = client.patch(
+            "/api/customers/me/profile", json={"phone": "  +1 (415) 555-0132  "},
+            headers={"Origin": ORIGIN, "X-CSRF-Token": csrf},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["phone"] == "+1 (415) 555-0132"
+        created_at = saved.json()["created_at"]
+        profile = database["customer_profiles"].documents[0]
+        assert profile["user_id"] == user["_id"]
+        assert profile["created_at"].isoformat() == created_at.replace("Z", "+00:00")
+        assert "password_hash" not in saved.text
+        assert "user_id" not in saved.json()
+
+        invalid = client.patch(
+            "/api/customers/me/profile", json={"phone": "123abc456"},
+            headers={"Origin": ORIGIN, "X-CSRF-Token": csrf},
+        )
+        forbidden = client.patch(
+            "/api/customers/me/profile", json={"phone": "+14155550132", "user_id": str(ObjectId())},
+            headers={"Origin": ORIGIN, "X-CSRF-Token": csrf},
+        )
+        assert invalid.status_code == 422
+        assert forbidden.status_code == 422
+
+        cleared = client.patch(
+            "/api/customers/me/profile", json={"phone": "   "},
+            headers={"Origin": ORIGIN, "X-CSRF-Token": csrf},
+        )
+        assert cleared.status_code == 200
+        assert cleared.json()["phone"] is None
+        assert cleared.json()["created_at"] == created_at
+        assert len(database["customer_profiles"].documents) == 1
+
+
+def test_customer_profile_requires_customer_role_and_session() -> None:
+    client, database, user = setup_client()
+    with client:
+        assert client.get("/api/customers/me/profile").status_code == 401
+        user["role"] = "EMPLOYEE"
+        login = client.post(
+            "/api/auth/login", headers={"Origin": ORIGIN},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+        assert login.status_code == 200
+        assert client.get("/api/customers/me/profile").status_code == 403
+        assert database["customer_profiles"].documents == []
 
 
 def test_login_rejects_bad_origin_and_invalid_credentials_generically() -> None:

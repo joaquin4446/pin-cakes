@@ -18,7 +18,7 @@
 - Commit de integración 5C publicado en `main`; se registra el cierre y no se inicia una etapa posterior.
 - No se incluyen pedidos, autenticación, pagos, administración, storage ni imágenes.
 
-## Etapa actual: 6B.1 — hardening previo a integración de autenticación (completada)
+## Etapa 6B.1 — hardening previo a integración de autenticación (completada)
 - Alcance: hardening y documentación de backend; frontend de autenticación permanece fuera.
 - Throttling cuenta/IP con claves Mongo independientes, SHA-256 determinista y pipeline atómico: hasta 5 fallos/email y 50/IP en 15 min; un éxito elimina solo la clave de cuenta, no la de IP.
 - CSRF estable ligado a secreto de sesión (HMAC-SHA-256 derivado; Mongo guarda solo hash), repetible entre respuestas `/me` y pestañas.
@@ -46,6 +46,15 @@
 - Pruebas finales: frontend `npm test` 35/35; ESLint sin errores; build de producción Next exitoso; `npm audit --omit=dev` 0 vulnerabilidades. Backend pytest 62/62, Ruff limpio, `pip check` sin requisitos rotos. Diagnósticos de editor de los tres archivos cambiados sin errores.
 - Los documentos sintéticos (1 usuario CUSTOMER y 2 sesiones generadas durante pruebas) se borraron de forma selectiva por el email sintético; no se borró base ni colecciones completas. No hubo commit/push en esta validación.
 - Limitaciones: no se forzó indisponibilidad de API en navegador, ni se comprobó throttling/rate-limit por HTTP en esta pasada; errores de transporte/status están cubiertos en tests. Las respuestas 401 de `/me` al iniciar sesión anónima son esperadas, aunque DevTools las registra como errores HTTP. Sin certificado TLS, por eso Secure=false solo en este entorno local.
+
+## Etapa actual: 6D.1 — perfil persistente privado de CUSTOMER (implementado y validado; publicación pendiente)
+- Backend exclusivamente; no se modificó Next.js. `GET/PATCH /api/customers/me/profile` se limitan al perfil de la identidad autenticada; el propietario se deriva de la sesión, no del input. `GET` no crea documento; `PATCH` solo acepta teléfono y aplica rol CUSTOMER, Origin exacto y CSRF. El perfil usa colección separada `customer_profiles`, relación ObjectId e índice único; `created_at` se mantiene y `updated_at` cambia al actualizar.
+- Respuestas públicas allowlist, validación del teléfono y rechazo de campos extra; fallos Mongo genéricos 503. Sin dirección, preferencias, verificación de teléfono, pedidos ni mutaciones a User. El formulario queda para 6D.2.
+- Validación automatizada: backend pytest 64/64 y `ruff check app tests` aprobados; diagnósticos de editor limpios para los módulos modificados. Estos tests usan repositorios fake y no sustituyen Mongo real.
+- Integración local real con FastAPI y MongoDB en base aislada `pin_cakes_profile_6d1_test`: dos clientes sintéticos; registro 201 y login 200; GET inicial vacío 200; PATCH sin CSRF 403; actualizaciones propias 200; cliente B obtuvo perfil vacío mientras A tenía datos; Origin hostil 403; teléfono inválido 422. La comprobación Mongo confirmó cuatro perfiles de los dos ensayos, `ObjectId` propietario, valores aislados y el índice `customer_profile_user_unique` con `unique: true`.
+- El proceso API siguió activo cuando se intentó reiniciar en el mismo puerto; en su lugar se hizo login nuevo con una cuenta sintética y GET confirmó que el teléfono y timestamps persistían en Mongo. `created_at` permaneció igual entre actualizaciones según la lectura de documentos. Por tanto se validó persistencia tras sesión/proceso cliente nuevo, pero no un reinicio efectivo del servidor API en esta pasada.
+- Limpieza selectiva terminada: borrados los cuatro usuarios sintéticos identificados por regex exacta, sus cuatro perfiles y cinco sesiones ligadas por ObjectId; consultas posteriores dieron cero usuarios coincidentes, perfiles asociados y sesiones asociadas. No se borró base ni colecciones completas; no se tocó el catálogo.
+- Documentación de la etapa actualizada en README raíz, README backend, BACKEND_SPEC, DATA_MODEL, ARCHITECTURE y DECISIONS. No hay cambios de frontend. Pendientes antes de publicación: completar comprobaciones de regresión finales, revisar diff y publicar únicamente si todas pasan.
 
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.

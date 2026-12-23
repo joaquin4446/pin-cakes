@@ -25,6 +25,15 @@ Los registros del catálogo son inequívocamente sintéticos y replican el front
 - CORS conserva lista exacta, habilita credentials y `X-CSRF-Token`; no wildcard con credentials. Dependencias iniciales de usuario activo y roles disponibles, sin bootstrap privilegiado ni endpoints admin. Next.js aún no está integrado.
 - Para nuevos usuarios se guarda `updated_at` junto a `created_at`; registros históricos no se migran automáticamente.
 
+## Etapa 6D.1 implementada: perfil básico persistente de CUSTOMER
+- `GET /api/customers/me/profile` y `PATCH /api/customers/me/profile` consultan/modifican solo el perfil del CUSTOMER autenticado. La identidad y `user_id` son derivados de la sesión vigente; no se acepta un ID de propietario en el cuerpo.
+- Colección `customer_profiles`: `user_id` BSON `ObjectId`, `phone` opcional, `created_at` y `updated_at` UTC. Índice único `customer_profile_user_unique` sobre `user_id`, creado idempotentemente durante una escritura (no al iniciar ni al leer).
+- GET para un perfil inexistente devuelve 200 con `{phone:null, created_at:null, updated_at:null}` y no crea documento; errores de Mongo se distinguen como 503 genérico.
+- PATCH solo admite `phone`, rechaza propiedades extra, exige CUSTOMER activo, Origin exacto confiable y `X-CSRF-Token` válido. El upsert mantiene `created_at` original y cambia `updated_at`; el índice protege la unicidad concurrente.
+- Teléfono admite null o cadena vacía/solo espacios para borrar; trim exterior; 7–15 dígitos y como máximo 32 caracteres, con `+` opcional al inicio y separadores usuales (espacios, `()`, punto, guion y `/`). No se impone código de país ni se verifica el número. Se excluyen dirección, preferencias, pedidos y datos de cuenta editables.
+- Cuenta/sesión ausente, expirada o revocada: 401; rol distinto de CUSTOMER: 403; Origin/CSRF inválido: 403; entrada inválida o propiedades extra: 422; fallos DB: 503. La salida es una allowlist sin `user_id`, identidad, credenciales ni secretos.
+- Las pruebas automatizadas cubren perfil vacío sin escritura, escritura/limpieza, ObjectId autenticado, fechas, validación estricta, CSRF/Origin, rol y ausencia de sesión. Suite backend: 64 pruebas aprobadas; Ruff limpio. La integración HTTP real con Mongo, el índice y la limpieza selectiva están documentados en `memory-bank/PROGRESS.md`.
+
 ## Arquitectura de autenticación propuesta (resto pendiente)
 - Preferir sesión del lado servidor representada por cookie `HttpOnly`; mantener credenciales/tokens fuera de `localStorage` y del JavaScript accesible a la página. Comparar opciones concretas en la fase backend.
 - Usar `Secure` en HTTPS; `SameSite=Lax` como punto de partida cuando sea compatible con topología de dominios; evaluar `Strict` o `None` según navegación/despliegue. `SameSite=None` exige `Secure`. Definir `Path`, expiración corta/razonable y rotación/revocación; nunca exponer cookie a logs.
