@@ -57,13 +57,13 @@ La contraseña se guarda solo como hash Argon2id usando `pwdlib[argon2]`. `confi
 - Dependencias reutilizables permiten consultar identidad, exigir usuario activo, rol CUSTOMER/EMPLOYEE/ADMIN, validar CSRF y Origin. No se crean cuentas privilegiadas ni rutas administrativas en 6B.
 - CORS usa lista exacta de orígenes, habilita credenciales y permite `X-CSRF-Token`; nunca combinar wildcard con credenciales. Next.js todavía no consume estas rutas ni integra formularios.
 
-## Perfil privado de cliente (Etapa 6D.1)
+## Perfil privado de cliente (Etapas 6D.1 y 6D.2)
 
 - `GET /api/customers/me/profile` devuelve el perfil del CUSTOMER autenticado. Si aún no existe, devuelve `200` con `phone`, `created_at` y `updated_at` en `null`, sin insertar documento.
 - `PATCH /api/customers/me/profile` crea o actualiza de forma atómica el perfil propio. El cuerpo estricto solo acepta `phone` (requerido; admite `null` para borrar). Se recortan espacios, la cadena vacía se normaliza a `null`, y los teléfonos admiten de 7 a 15 dígitos, `+` inicial opcional y separadores permitidos; máximo 32 caracteres.
 - El propietario se obtiene siempre de la identidad autenticada, nunca del cuerpo o query. Ambos endpoints exigen rol `CUSTOMER`; PATCH además exige Origin exacto y CSRF válido. Las respuestas son allowlist y no incluyen datos de User. Mongo usa la colección `customer_profiles`, relación ObjectId única `user_id` e índice `customer_profile_user_unique`.
 - `created_at` se fija al insertar y permanece estable; `updated_at` se actualiza al modificar. Fallos de Mongo responden 503 genérico. GET no hace escritura y liveness no depende de Mongo.
-- El formulario de `/mi-cuenta` queda para 6D.2. Dirección, preferencias, verificación del teléfono, pedidos y cambios de datos de User no están incluidos.
+- El frontend 6D.2 de `/mi-cuenta` consume estos endpoints desde el navegador con cookie incluida; conserva CSRF solo en memoria React y lo envía por header al hacer PATCH. FastAPI continúa validando sesión, rol, Origin, CSRF y propiedad. Dirección, preferencias, verificación del teléfono, pedidos y cambios de datos de User no están incluidos.
 
 ## Integración con Next.js (Etapa 5C)
 
@@ -95,6 +95,6 @@ python -m scripts.seed_catalog
 
 El comando crea índices únicos por slug y un índice de consulta; hace upsert de las categorías/productos demo (marcados `is_demo`) y muestra conteos insertados/actualizados. Es repetible, no elimina colecciones ni documentos ajenos y se niega a ejecutarse en `production`, con hosts no locales o nombres de base que no parezcan de desarrollo/prueba. El cliente usa `tz_aware=True` para que las fechas BSON UTC satisfagan el contrato de fecha con zona horaria de la API. Los textos/precios/fechas son los mismos valores ficticios del catálogo frontend; no son ofertas comerciales. Los endpoints de lectura filtran `is_demo: true` para no exponer accidentalmente registros ajenos al catálogo sintético.
 
-## Límites de 6D.1
+## Límites de 6D
 
-No se implementan pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni integración con Next.js. Tampoco se implementan verificación/recuperación de correo, cambio de contraseña, gestión de sesiones concurrentes o bootstrap administrativo. La suite automatizada usa fakes; la verificación manual en Mongo local no equivale a pruebas de despliegue TLS/proxy productivo.
+No se implementan pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni gestión frontend de campos distintos del teléfono. Tampoco se implementan verificación/recuperación de correo, cambio de contraseña, gestión de sesiones concurrentes o bootstrap administrativo. La suite automatizada usa fakes; la verificación manual en Mongo local no equivale a pruebas de despliegue TLS/proxy productivo. La integración 6D.2 debe validarse aparte en navegador y contra FastAPI/Mongo aislado.

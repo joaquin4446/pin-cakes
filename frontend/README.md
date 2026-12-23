@@ -24,6 +24,8 @@ La API de catálogo se consulta desde Server Components por `fetch` (no desde el
 
 El estado de autenticación y el token CSRF viven solo en memoria de React. Tras recargar, el proveedor vuelve a consultar `/api/auth/me`; un 401 significa sesión anónima y un error de red/503 se muestra como estado indeterminado, no como logout. Cerrar sesión limpia el carrito temporal solo tras HTTP 204. La página de cuenta mejora navegación, pero no constituye autorización: todas las operaciones futuras deben verificar permisos en backend. Registro crea un CUSTOMER y luego requiere iniciar sesión; actualmente no verifica el correo ni crea pedidos.
 
+En `/mi-cuenta`, un CUSTOMER autenticado puede consultar y registrar, modificar o quitar su teléfono. `src/lib/customer-profile-api.js` consume directamente `GET/PATCH /api/customers/me/profile` de FastAPI con `credentials: "include"` y `cache: "no-store"`; el navegador gestiona la cookie HttpOnly. El CSRF se conserva solo en memoria de AuthProvider y se envía como `X-CSRF-Token` al guardar. El formulario valida antes de enviar, solo confirma tras respuesta exitosa y permite cancelar sin modificar el servidor. La API valida y autoriza; no se envía un identificador de propietario. El formulario se desmonta al cambiar/cerrar sesión y descarta respuestas tardías. Un perfil aún inexistente se muestra como teléfono no agregado. No se añaden direcciones, preferencias, pedidos, verificación ni cambios a datos de usuario.
+
 Sin FastAPI, el listado y detalle muestran errores explícitos de conexión/servicio y no sustituyen la respuesta con el fixture. El detalle conserva HTTP 404 como producto inexistente y diferencia HTTP 503 de una conexión fallida. `/api/health` es liveness y no comprueba Mongo. Las imágenes siguen siendo `null`/placeholder; esta etapa no añade almacenamiento ni carga.
 
 ## Validaciones
@@ -74,6 +76,6 @@ Categorías y catálogo, textos definitivos de marca e historia, equipo, product
 
 ## Estado de etapa y comprobaciones
 
-Etapas 3A, 3B y 4A, junto con 4B, implementaron landing, catálogo demo, fichas y carrito temporal. En 5C el listado/detalle leen la API FastAPI con datos que siguen siendo sintéticos y no ofertas; hay avisos visibles. El frontend no persiste el carrito ni guarda pedidos. Autenticación, administración, checkout y pagos siguen fuera de alcance.
+Etapas 3A, 3B y 4A, junto con 4B, implementaron landing, catálogo demo, fichas y carrito temporal. En 5C el listado/detalle leen la API FastAPI con datos que siguen siendo sintéticos y no ofertas; hay avisos visibles. En 6D.2 `/mi-cuenta` integra el teléfono del perfil privado de cliente implementado en el backend 6D.1. El frontend no persiste el carrito ni guarda pedidos. Administración, checkout y pagos siguen fuera de alcance.
 
 Versiones/opciones contrastadas con [requisitos de Next.js](https://nextjs.org/docs/app/getting-started/installation), [CLI create-next-app](https://nextjs.org/docs/app/api-reference/cli/create-next-app), [integración Tailwind + Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs) y [CSS en App Router](https://nextjs.org/docs/app/getting-started/css). `package-lock.json` permite instalaciones reproducibles.

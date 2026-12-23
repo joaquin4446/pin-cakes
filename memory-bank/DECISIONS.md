@@ -47,6 +47,11 @@
 - Owner ID procede de la identidad recargada desde Mongo en la sesión. Solo CUSTOMER; PATCH exige además Origin y CSRF existentes. No se añade autorización al frontend como sustituto.
 - Índice idempotente y lazy en PATCH; health/startup siguen independientes de Mongo. Errores DB son 503 genérico y las respuestas usan allowlist.
 
+## Etapa 6D.2 — teléfono en perfil frontend
+- `/mi-cuenta` ofrece consulta y mutación explícita del teléfono para CUSTOMER; lectura vacía no crea perfil y guardar teléfono vacío limpia el campo a través de PATCH.
+- El frontend consume la API FastAPI directamente con cookie HttpOnly incluida; token CSRF solo en memoria React y header en PATCH. No se usa BFF, localStorage ni identidad/propietario suministrado por el formulario.
+- Se descartan GET/PATCH tardíos al abortar o desmontar el panel por cambio de sesión. Backend mantiene todas las comprobaciones de propietario/rol/Origin/CSRF. No ampliar a dirección, pedidos ni otros campos.
+
 ## Aprobadas en Etapa 1 / 1B
 
 | Decisión | Motivo / condición |

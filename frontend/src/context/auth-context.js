@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { AuthApiError, getCurrentUser, loginCustomer, logoutCustomer } from "@/lib/auth-api";
+import { CustomerProfileApiError, updateCustomerProfile } from "@/lib/customer-profile-api";
 
 const AuthContext = createContext(null);
 
@@ -164,9 +165,63 @@ export function AuthProvider({ children }) {
     setStatus("anonymous");
   }, [csrfToken, user]);
 
+  const saveCustomerPhone = useCallback(async (phone, expectedUserId) => {
+    const operationGeneration = generation.current;
+    if (!user || user.role.toUpperCase() !== "CUSTOMER" || user.id !== expectedUserId) {
+      throw new Error("La cuenta cambió. Actualiza la página e inténtalo de nuevo.");
+    }
+
+    let identity;
+    try {
+      identity = await getCurrentUser();
+    } catch (error) {
+      if (generation.current === operationGeneration && error instanceof AuthApiError && error.status === 401) {
+        setUser(null);
+        setCsrfToken(null);
+        setSessionError(null);
+        setStatus("anonymous");
+      }
+      throw error;
+    }
+    if (generation.current !== operationGeneration) {
+      throw new Error("La cuenta cambió durante la solicitud.");
+    }
+    if (identity.user.id !== expectedUserId || identity.user.role.toUpperCase() !== "CUSTOMER") {
+      setUser(identity.user);
+      setCsrfToken(identity.csrfToken);
+      setStatus("authenticated");
+      throw new Error("La cuenta cambió. Actualiza la página antes de guardar.");
+    }
+
+    if (generation.current !== operationGeneration) {
+      throw new Error("La cuenta cambió durante la solicitud.");
+    }
+    setCsrfToken(identity.csrfToken);
+    let profile;
+    try {
+      profile = await updateCustomerProfile(phone, identity.csrfToken);
+    } catch (error) {
+      if (
+        generation.current === operationGeneration &&
+        error instanceof CustomerProfileApiError &&
+        error.status === 401
+      ) {
+        setUser(null);
+        setCsrfToken(null);
+        setSessionError(null);
+        setStatus("anonymous");
+      }
+      throw error;
+    }
+    if (generation.current !== operationGeneration) {
+      throw new Error("La cuenta cambió durante la solicitud.");
+    }
+    return profile;
+  }, [user]);
+
   const value = useMemo(
-    () => ({ user, status, sessionError, refresh, login, logout }),
-    [user, status, sessionError, refresh, login, logout],
+    () => ({ user, status, sessionError, refresh, login, logout, saveCustomerPhone }),
+    [user, status, sessionError, refresh, login, logout, saveCustomerPhone],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
