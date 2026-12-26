@@ -147,6 +147,13 @@
 - Limpieza final exacta: helper borró usuario, sesiones y orden propiedad del CUSTOMER; helper de fixture borró una categoría y producto por run ID. Verificación independiente en DB TEST halló cero fixture categorías/productos, cuenta, sesiones, órdenes de owner, orden por ID y producto de prueba negativa. Next y API se apagaron; puertos 3001/8001 libres. MongoDB sigue activo. No se borró DB ni colecciones.
 - Publicación autorizada por el usuario solo a `feature/test-order-lab-7c2`, sin merge a `main`; antes de commit/push falta una última comprobación de diff/secretos/estado Git. **Veredicto: 7C.2 PARCIAL**, con F4 pendiente y F5 incompleta; no declarar cierre/completitud.
 
+### Regularización e integración en `main` — 7C.2 (implementada con validación parcial)
+- Suites de la rama verificadas una vez para esta regularización: frontend 45/45, lint y build aprobados; backend 117/117, Ruff y `pip check` aprobados. No se repitieron las pruebas A/B ni se realizó otra auditoría Chrome.
+- Gate del API TEST: `test_order_api_enabled` es `False` por defecto; la aplicación solo monta las rutas de órdenes bajo configuración TEST válida y la prueba existente confirma HTTP 404 con el gate apagado. El router también mantiene comprobaciones de sesión/rol.
+- Catálogo público: las consultas filtran `is_demo=True` y sus serializadores/models usan allowlist; el catálogo predeterminado se documenta como demo. Esta comprobación de código no equivale a una auditoría de cada registro de producción.
+- Estado: 7C.2 se integra como **implementada con validación parcial**, no como etapa completamente validada. F4 (aislamiento A/B) y F5 (responsive exacto/accesibilidad integral) permanecen pendientes; no se certifican.
+- Integración prevista como fast-forward desde `feature/test-order-lab-7c2` al `main` actualizado, sin reescritura de historia. No se habilitan pedidos comerciales ni se cambia el gate TEST.
+
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
 - Rutas públicas de categorías activas y productos demo en los tres estados de disponibilidad (filtro/capacidad limitada), con detalle demo por slug; health permanece independiente de Mongo.
