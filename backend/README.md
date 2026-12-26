@@ -91,6 +91,27 @@ La integración comprueba dos CUSTOMER que envían solicitudes simultáneamente,
 
 No usar este script contra producción, staging, URI con opciones/credenciales, bases compartidas ni datos reales. La etapa 7C.1 implementa solo el API sintético; el laboratorio frontend 7C.2 está en validación parcial y no habilita solicitudes comerciales. Cualquier activación comercial requiere decisiones y autorización separadas.
 
+### Fixture persistente del laboratorio 7C.2 (solo TEST local)
+
+Para que el selector autenticado del laboratorio tenga una opción persistente, se puede preparar un producto de prueba dedicado. Este helper está fijado a `mongodb://127.0.0.1:27017/` y a `pin_cakes_orders_7c2_test`; requiere los mismos ajustes efectivos TEST, aliases Mongo ausentes y confirmación explícita. Ejecutarlo desde el root del repositorio con el entorno TEST configurado solo para el proceso:
+
+```powershell
+$env:PINCAKES_ENVIRONMENT='test'
+$env:PINCAKES_TEST_ORDER_API_ENABLED='true'
+$env:PINCAKES_MONGODB_URI='mongodb://127.0.0.1:27017/'
+$env:PINCAKES_MONGODB_DATABASE='pin_cakes_orders_7c2_test'
+Remove-Item Env:MONGODB_URI,Env:MONGODB_DATABASE -ErrorAction SilentlyContinue
+python backend/scripts/manage_order_lab_fixtures.py prepare --database pin_cakes_orders_7c2_test --authorize-test-database
+```
+
+Conservar el run ID que imprime `prepare`. Luego de eliminar de forma selectiva cualquier solicitud que referencie ese fixture, limpiar solo ese run:
+
+```powershell
+python backend/scripts/manage_order_lab_fixtures.py cleanup --database pin_cakes_orders_7c2_test --run-id <run-id> --authorize-test-database
+```
+
+La limpieza verifica markers, relación de categoría, productos referenciados y órdenes antes de borrar por IDs/markers exactos. Nunca elimina una base/colección; si ve referencias inesperadas, falla cerrada. No usar este helper en otras bases ni con datos reales. La validación automatizada específica está en `backend/tests/test_order_lab_fixtures.py`.
+
 ## Integración con Next.js (Etapa 5C)
 
 El frontend usa `fetch` server-side desde Next.js hacia el origen de esta API (`http://127.0.0.1:8000` por defecto). Configura `PINCAKES_API_BASE_URL` en el proceso Next.js si el origen cambia; no se usa `NEXT_PUBLIC_`. Las peticiones mandan `cache: "no-store"`, así que cada render solicita datos nuevos y no depende de revalidación/caché de Next. Para desarrollo local: iniciar MongoDB, arrancar Uvicorn en el puerto 8000, cargar el seed si hace falta y después iniciar Next en el puerto 3000. El frontend conserva búsqueda/categoría/orden local sobre la lista leída y diferencia un 404 real de un 503 o fallo de conexión.
