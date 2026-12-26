@@ -34,6 +34,40 @@ async def get_product_by_slug(database: AsyncDatabase, slug: str) -> dict[str, A
     return _serialize(document) if document is not None else None
 
 
+async def list_admin_products(
+    database: AsyncDatabase, *, page: int, page_size: int
+) -> tuple[list[dict[str, Any]], int]:
+    """Page demo products for the private, read-only administration view."""
+    collection = database["products"]
+    query = {"is_demo": True}
+    total = await collection.count_documents(query)
+    cursor = (
+        collection.find(query)
+        .sort([("name", 1), ("_id", 1)])
+        .skip((page - 1) * page_size)
+        .limit(page_size)
+    )
+    documents = await cursor.to_list(length=page_size)
+    return [_serialize(document) for document in documents], total
+
+
+async def list_admin_categories(
+    database: AsyncDatabase, *, page: int, page_size: int
+) -> tuple[list[dict[str, Any]], int]:
+    """Page demo categories for the private, read-only administration view."""
+    collection = database["categories"]
+    query = {"is_demo": True}
+    total = await collection.count_documents(query)
+    cursor = (
+        collection.find(query)
+        .sort([("name", 1), ("_id", 1)])
+        .skip((page - 1) * page_size)
+        .limit(page_size)
+    )
+    documents = await cursor.to_list(length=page_size)
+    return [_serialize_category(document) for document in documents], total
+
+
 def _serialize(document: dict[str, Any]) -> dict[str, Any]:
     """Map only public catalog fields; internal fixture markers never leave the API."""
     return {

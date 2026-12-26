@@ -1,5 +1,10 @@
 # Progreso
 
+## Etapa 8A.1 — consulta privada del catálogo ADMIN (implementación en esta rama)
+- Se añade lectura paginada de productos y categorías demo en `/api/admin/catalog/products` y `/api/admin/catalog/categories`, protegida por sesión activa y `require_roles("ADMIN")` existente.
+- Respuesta con conteo/página y allowlist de catálogo; productos/categorías solo `is_demo=true`, orden estable y sin campos internos. Errores Mongo genéricos 503.
+- Solo GET. Sin alta/bootstrap de ADMIN, UI, mutaciones ni cambios al catálogo público o carrito. Pendiente la validación y publicación de la rama `feature/admin-catalog-8a1`.
+
 ## Etapa 6A — registro seguro de clientes
 - Implementados `POST /api/auth/register`, esquemas estrictos, CUSTOMER fijo, normalización email trim/lowercase, Argon2id (`pwdlib[argon2]`), índice Mongo único, `email_verified=false` e `is_active=true` inicial.
 - Respuesta allowlist, confirmación no persistida y validación 422 sanitizada para evitar eco de valores sensibles; errores Mongo genéricos 503, colisión de índice 409.

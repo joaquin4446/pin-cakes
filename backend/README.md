@@ -39,6 +39,13 @@ El catálogo demo conserva sus siete registros de ejemplo: cuatro disponibles, u
 
 Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/health` se mantiene 200 sin consultar Mongo.
 
+## Consulta privada del catálogo (Etapa 8A.1)
+
+- `GET /api/admin/catalog/products?page=1&page_size=20` y `GET /api/admin/catalog/categories?page=1&page_size=20` requieren una sesión válida de usuario activo con rol `ADMIN`; anónimo obtiene 401 y los roles CUSTOMER/EMPLOYEE 403. La paginación empieza en 1 y `page_size` admite 1–100.
+- Ambas consultas se limitan a documentos con `is_demo=true`, ordenan establemente por nombre e ID y devuelven `items`, `total`, `page` y `page_size`. Productos/categorías conservan los esquemas allowlist del catálogo y cada registro queda etiquetado `is_demo=true`; no se incluyen claves internas, secretos ni marcadores de fixture.
+- Son rutas únicamente GET. No hay creación de ADMIN, formularios ni mutaciones; el registro público continúa rechazando el campo `role` y creando solo CUSTOMER. La gestión/bootstrap de cuentas ADMIN no forma parte de esta etapa.
+- Fallos de Mongo se responden con 503 genérico. Las respuestas no son una oferta comercial; el catálogo continúa siendo demostrativo.
+
 ## Registro de clientes (Etapa 6A)
 
 `POST /api/auth/register` crea exclusivamente una cuenta `CUSTOMER`. Solicita `first_name`, `last_name`, `email`, `password` y `confirm_password`; rechaza propiedades extra, incluido cualquier `role`. Nombres se recortan; email se recorta y normaliza a minúsculas (sin modificar alias `+` ni puntos); password tiene longitud de 12 a 128 caracteres y confirmación exacta. Respuestas: 201 al crear, 409 por email existente, 422 por entrada inválida y 503 genérico si Mongo no está disponible. La colección `users` crea idempotentemente el índice único `user_email_unique` al registrar y Mongo maneja duplicados concurrentes.
