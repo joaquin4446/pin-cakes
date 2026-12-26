@@ -71,7 +71,9 @@ Implementación exclusivamente backend de `POST /api/orders`, `GET /api/orders` 
 
 El API está apagado por defecto. Para habilitarlo se requiere `PINCAKES_ENVIRONMENT=test`, `PINCAKES_TEST_ORDER_API_ENABLED=true`, URI Mongo plana sin credenciales/opciones hacia `localhost`, `127.0.0.1` o `[::1]` (puerto ausente/27017) y nombre de base que termine exactamente en `_test`. La configuración se valida al construir la app y por solicitud; cada request a pedidos exige además un peer HTTP loopback. Una configuración no válida falla cerrada y las rutas no se publican en OpenAPI. No ejecutar contra `pin_cakes_catalog_demo` ni bases compartidas. El registro de `Idempotency-Key` en CORS solo existe con el gate autorizado.
 
-El fixture de producto requiere `is_demo=true`, `order_test_fixture=true`, disponibilidad `available` o `quote_required` y categoría demo activa; no se guarda ningún dato financiero. La clave idempotente se guarda solo como SHA-256, está scoped por cliente con índice único y se compara contra hash canónico del payload. Listado/detalle son owner-scoped; claves CSRF/Origin continúan obligatorias para POST y un ID ajeno responde igual que uno inexistente.
+El fixture de producto requiere `is_demo=true`, `order_test_fixture=true`, disponibilidad `available` o `quote_required` y categoría demo activa; no se guarda ningún dato financiero. La clave idempotente se guarda solo como SHA-256, está scoped por cliente con índice único y se compara contra hash canónico del payload. Listado/detalle son owner-scoped; claves CSRF/Origin continúan obligatorias para POST y un ID ajeno responde igual que uno inexistente. El schema limita cada solicitud a 1–10 líneas, con cantidad estricta 1–20 por línea e instrucciones de hasta 500 caracteres. El POST `/api/orders` admite como máximo 32 KiB de body HTTP; el middleware cuenta bytes recibidos incluso si no hay `Content-Length` y no aplica el límite a otros endpoints.
+
+Los índices de `orders` se aseguran una sola vez durante el lifespan de cada proceso que tenga el gate TEST autorizado, antes de aceptar tráfico. Si la preparación falla, el proceso conserva health/liveness y otras rutas, pero el POST sintético responde 503 genérico y no escribe; con el gate apagado no se inicializan esos índices.
 
 Pruebas automatizadas:
 
@@ -85,7 +87,7 @@ La integración real es deliberada y opcional; requiere una base local `_test` p
 python -m scripts.verify_order_requests --database pin_cakes_orders_test --authorize-test-database
 ```
 
-La integración comprueba dos CUSTOMER que envían solicitudes simultáneamente, reintentos concurrentes con la misma clave y persistencia/ownership de ambos. El runner inspecciona los sockets reales de Uvicorn y falla si alguno no es loopback. Un proceso de app con pedidos habilitados no debe exponerse a una red pública; el guard rechaza peers HTTP no loopback, pero no se debe interpretar como sustituto de configurar una red local segura, especialmente si en el futuro se introduce un proxy inverso.
+La integración comprueba dos CUSTOMER que envían solicitudes simultáneamente, reintentos concurrentes con la misma clave y persistencia/ownership de ambos. El runner inspecciona los sockets reales de Uvicorn y falla si alguno no es loopback; esa garantía corresponde al servidor iniciado por este runner. En la API, `request.client.host` identifica únicamente el peer HTTP inmediato: no prueba la ruta completa de red ni es garantía integral frente a proxies, reenvío o cabeceras confiadas. Un proceso con pedidos habilitados no debe exponerse a una red pública; el peer check no sustituye una configuración de despliegue segura.
 
 No usar este script contra producción, staging, URI con opciones/credenciales, bases compartidas ni datos reales. Esta etapa termina en 7C.1; 7C.2 y cualquier activación comercial requieren autorización y decisiones posteriores separadas.
 

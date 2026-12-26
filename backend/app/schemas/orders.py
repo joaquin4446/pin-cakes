@@ -29,7 +29,7 @@ class OrderItemInput(BaseModel):
 class OrderCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    items: list[OrderItemInput] = Field(min_length=1, max_length=20)
+    items: list[OrderItemInput] = Field(min_length=1, max_length=10)
     special_instructions: Instructions | None = None
 
 

@@ -6,7 +6,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
 
+from app.api.middleware import OrderRequestBodyLimitMiddleware
 from app.api.routes.auth import router as auth_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.customers import router as customers_router
@@ -31,7 +33,18 @@ async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
     )
     application.state.mongodb_client = client
     application.state.database = client[settings.resolved_mongodb_database]
+    application.state.order_indexes_ready = False
     try:
+        if _order_api_authorized(settings):
+            from app.repositories.orders import ensure_order_indexes
+
+            try:
+                await ensure_order_indexes(application.state.database)
+                application.state.order_indexes_ready = True
+            except (PyMongoError, TimeoutError, OSError):
+                # Keep health/catalog available, but never accept writes without
+                # the unique idempotency index established successfully.
+                application.state.order_indexes_ready = False
         yield
     finally:
         await client.close()
@@ -89,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from app.api.routes.orders import router as orders_router
 
         application.include_router(orders_router, prefix="/api")
+        application.add_middleware(OrderRequestBodyLimitMiddleware)
     return application
 
 

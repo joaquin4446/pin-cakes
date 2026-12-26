@@ -22,7 +22,7 @@ La implementación puede probarse con base `_test` y cuentas/fixtures sintética
 | Catálogo | FastAPI sirve categorías/productos `is_demo`; productos exponen estados `available`, `quote_required`, `unavailable`; Next consulta API sin caché y mapea a modelo camelCase. | La información es sintética. Ni estado, nombre, ID, precio ni `MXN` de demo constituyen catálogo/oferta comercial. |
 | Personalización y carrito | Detalle local permite cantidad 1–20, texto hasta 500 caracteres y hasta 3 archivos JPG/PNG/WebP de 5 MiB. Context mantiene líneas, snapshots y objetos `File` solo en memoria. | No hay persistencia, envío, reserva ni creación de pedido; al recargar se pierde. Límites UI no son validación de servidor ni contrato aprobado. |
 | Cuenta | Registro crea CUSTOMER activo con `email_verified=false`; login admite CUSTOMER activo no verificado. Sesión HttpOnly, Origin/CSRF en mutaciones; perfil privado actualmente permite solo teléfono. | No existe verificación/envío de correo. Aún no hay autorización de pedidos ni preferencias/dirección. |
-| API/DB | FastAPI/Pydantic, PyMongo Async y Mongo. En 7C.1 existen schema/repository y endpoints sintéticos gated; ObjectId hexadecimal, timestamps UTC, historial inicial y restricciones de fixture. | La colección/índices son lazy y se crean solo en entorno `test` sobre Mongo loopback `_test`; no hay rutas de negocio ni habilitación comercial. |
+| API/DB | FastAPI/Pydantic, PyMongo Async y Mongo. En 7C.1 existen schema/repository y endpoints sintéticos gated; ObjectId hexadecimal, timestamps UTC, historial inicial y restricciones de fixture. | En 7C.1.1 las líneas se limitan a 1–10; cada cantidad sigue en 1–20, instrucciones en 500 caracteres y el body efectivo del POST exacto `/api/orders` en 32 KiB, contado desde chunks reales. Los índices se aseguran al startup solo con el gate autorizado; si falla, POST queda 503/cerrado mientras health sigue operativo. No hay habilitación comercial. |
 
 ## 3. Lenguaje del ciclo: no confundir solicitud con pedido aceptado
 
@@ -109,7 +109,7 @@ No diseñar/crear ahora: `PATCH` de estado, aceptar cotización, mensajes, archi
 
 ## 7. Persistencia, atomicidad, concurrencia e índices propuestos
 
-En 7A no existían colección ni índices. 7C.1 implementa una colección `orders` sintética; se crea perezosamente al POST autorizado, únicamente en Mongo loopback con DB `_test`.
+En 7A no existían colección ni índices. 7C.1 implementa una colección `orders` sintética; 7C.1.1 prepara sus índices una sola vez en el lifespan autorizado, únicamente para Mongo loopback con DB `_test`. Un fallo de preparación conserva health pero cierra la escritura de solicitudes. Con el gate apagado no se inicializan índices.
 
 Índices iniciales (los primeros dos implementados solo para test):
 - `{customer_id: 1, created_at: -1, _id: -1}` para historial propio y paginación estable.
@@ -121,11 +121,11 @@ La creación inicial del documento y su primer evento embebido puede ser una ún
 
 ## 8. Seguridad, roles y ownership (principios; MVP acotado en 7B)
 
-- En 7C.1, solo CUSTOMER autenticado crea solicitudes sintéticas. Identidad activa y rol se resuelven desde sesión; cada ruta además exige peer HTTP inmediato loopback. Este guard no sustituye configuración de red segura frente a proxies.
+- En 7C.1, solo CUSTOMER autenticado crea solicitudes sintéticas. Identidad activa y rol se resuelven desde sesión; cada ruta además exige peer HTTP inmediato loopback. `request.client.host` no verifica la ruta de red completa ni sustituye configuración de red segura frente a proxies/reenvío.
 - Cada `GET` aplica `customer_id == authenticated_user._id`; cada ID de pedido se autoriza contextualmente. UUID/ObjectId difícil de adivinar no es control de acceso. Pruebas explícitas A↔B obligatorias.
 - Toda mutación cookie-auth requiere Origin confiable, CSRF y CORS explícito/credentials alineados con configuración actual; `SameSite=Lax` es defensa adicional, no reemplazo. CORS no es autorización.
 - Body Pydantic estricto (`extra="forbid"`); no confiar en campos cliente para identidad, rol, status, ownership, total ni actor. Sanitizar mensajes de error y no devolver stack trace ni documento Mongo completo.
-- Aplicar límites de body, líneas, cantidades, texto, rate limiting de creación/reintento y tamaño total de archivos futuro. El rate limit específico de órdenes necesita política independiente, no reutilizar silenciosamente el rate limit de login.
+- 7C.1.1 implementa un límite de body HTTP de 32 KiB medido por chunks, únicamente para `POST /api/orders`, y máximo de 10 líneas (mínimo 1); cantidad estricta 1–20 e instrucciones de hasta 500 caracteres. Estos valores son límites técnicos provisionales de la API sintética, no decisiones comerciales. Rate limiting de creación/reintento y tamaño de archivos futuro siguen pendientes; el rate limit de órdenes requiere política independiente, no reutilizar silenciosamente el de login.
 - Crear solicitud solo después de evaluar política de `email_verified`. Actualmente email no verificado no impide login y no existe verificación. **Recomendación de producción:** exigir un contacto verificado antes de solicitudes con seguimiento/notificaciones; no implementar la verificación como parte de 7A ni afirmar que está disponible. Para pruebas/local, usar cuentas sintéticas y política explícita de entorno.
 - No almacenar secretos o token idempotente en logs. 7C.1 persiste solo digest SHA-256 de la clave y hash canónico de request; sin TTL, con política comercial de retención pendiente.
 

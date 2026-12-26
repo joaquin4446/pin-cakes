@@ -107,6 +107,16 @@
 - Documentación 7C.1 agregada en README backend, `ORDER_SPEC.md` y `ORDER_MVP_DECISIONS.md`; esta entrada registra el resultado efectivo de la integración aislada.
 - 7C.1 no habilita clientes reales, negocio, paneles, precios, pagos, fechas/entrega, archivos, notificaciones, cambios de estado ni escritura en base demo/compartida. Las decisiones P0/P1 siguen pendientes; no comenzar 7C.2.
 
+## Etapa 7C.1.1 — hardening del API sintético de solicitudes (completada)
+- Reducido el máximo de líneas de solicitud de 20 a 10 (mínimo 1); cantidad estricta 1–20 e instrucciones hasta 500 caracteres permanecen sin cambios.
+- Añadido límite de 32 KiB al body HTTP efectivo, contando chunks recibidos aun sin `Content-Length`; solo aplica a `POST /api/orders`, responde 413 sin pasar cuerpos excesivos al router y reproduce el body aceptado.
+- Movida la creación de índices de órdenes fuera del handler POST a la inicialización del lifespan, exclusivamente cuando el gate de test está autorizado. Si falla, readiness de pedidos queda cerrada y POST responde 503; liveness de health no depende de Mongo. Gate apagado no prepara índices.
+- Validación final backend: `pytest -q` 101 passed; `ruff check app tests scripts` y `pip check` limpios. La integración HTTP/Mongo real en base local `_test` aislada pasó con limpieza selectiva de sus propios datos.
+- Validación no funcional del frontend, sin modificarlo: `npm test` 40 passed, `npm run lint` y `npm run build` pasaron.
+- La verificación del runner aplica a sus propios sockets Uvicorn loopback; el peer de `request.client.host` solo identifica el peer HTTP inmediato y no es garantía completa frente a proxy/reenvío.
+- Auditoría previa a publicación: cambios limitados a backend, pruebas y documentación de 7C.1.1; sin cambios frontend ni `.env`; `git diff --check` limpio. Commit `fix: harden test-only order request API` y push normal a `origin/main` autorizados para el cierre de esta etapa.
+- Límites: no modificar frontend ni iniciar 7C.2.
+
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
 - PyMongo Async (`AsyncMongoClient`) para catálogo sintético; cliente por aplicación en lifespan, se cierra en shutdown y no hace ping obligatorio al iniciar.
 - Rutas públicas de categorías activas y productos demo en los tres estados de disponibilidad (filtro/capacidad limitada), con detalle demo por slug; health permanece independiente de Mongo.

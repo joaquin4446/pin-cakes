@@ -17,7 +17,6 @@ from app.repositories.orders import (
     IdempotencyConflict,
     build_order_document,
     decode_cursor,
-    ensure_order_indexes,
     find_idempotent_order,
     get_customer_order,
     idempotency_digest,
@@ -57,6 +56,8 @@ async def create_order_request(
 ) -> dict[str, Any]:
     require_trusted_origin(request)
     require_csrf(context, csrf_header)
+    if not getattr(request.app.state, "order_indexes_ready", False):
+        raise _unavailable()
     customer_id = context["user"].get("_id")
     if not isinstance(customer_id, ObjectId):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
@@ -64,7 +65,6 @@ async def create_order_request(
     key_hash = idempotency_digest(idempotency_key)
     request_hash = request_fingerprint(payload.model_dump(mode="json"))
     try:
-        await ensure_order_indexes(database)
         existing = await find_idempotent_order(
             database,
             customer_id=customer_id,
