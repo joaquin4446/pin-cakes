@@ -1,3 +1,11 @@
+### Etapa 8B.1 — inicio del panel ADMIN
+
+- Implementado `/admin` como home privada del panel, con conteos reales de productos demostrativos, categorías demostrativas y borradores privados desde los endpoints administrativos existentes. Se usan páginas de tamaño 1 para obtener `total` del catálogo; los borradores conservan el contrato existente. Incluye carga, estado vacío, error/reintento y aviso de entorno demo; no representa ventas, pedidos ni ingresos.
+- El conteo se solicita solo tras confirmar rol ADMIN en AuthProvider. CUSTOMER/EMPLOYEE ven denegación sin datos y anónimos reciben un enlace de login. La navegación ADMIN apunta al nuevo panel, que enlaza a `/admin/catalogo`; login admite solo retornos locales allowlistados para ADMIN (`/admin` y `/admin/catalogo`). FastAPI sigue siendo autoridad RBAC.
+- Validación frontend: `npm test` (60 tests), `npm run lint` y `npm run build --webpack` completados en `frontend/`.
+- Validación backend: `pytest` (152 passed), `ruff check app tests scripts` y `pip check` completados en `backend/`; no se habilitaron flags TEST.
+- No se repitió E2E 7C.2 ni se aprovisionó una cuenta ADMIN sintética. Publicación de 8B.1 pendiente.
+
 # Progreso
 
 ## Etapa 8A.6 — workflow local ADMIN aislado (completada e integrada en `main`)

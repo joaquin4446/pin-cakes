@@ -90,6 +90,19 @@ export async function getAdminCatalogPage(resource, { page = 1, pageSize = 20, s
   return validatePage(payload, resource);
 }
 
+export async function getAdminDashboardCounts({ signal } = {}) {
+  const [products, categories, drafts] = await Promise.all([
+    getAdminCatalogPage("products", { page: 1, pageSize: 1, signal }),
+    getAdminCatalogPage("categories", { page: 1, pageSize: 1, signal }),
+    getAdminProductDrafts({ signal }),
+  ]);
+  return {
+    products: products.total,
+    categories: categories.total,
+    drafts: drafts.total,
+  };
+}
+
 export async function getAdminActiveCategories({ signal } = {}) {
   const pageSize = 100;
   const firstPage = await getAdminCatalogPage("categories", { page: 1, pageSize, signal });

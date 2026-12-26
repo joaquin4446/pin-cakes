@@ -107,7 +107,7 @@ export default function AuthNavigation({ mobile = false }) {
 
   return (
     <>
-      {user.role?.toUpperCase() === "ADMIN" && !sessionError && <li><Link className={linkClass} href="/admin/catalogo" onClick={closeMenu}>Catálogo admin</Link></li>}
+      {user.role?.toUpperCase() === "ADMIN" && !sessionError && <li><Link className={linkClass} href="/admin" onClick={closeMenu}>Panel de administración</Link></li>}
       <li><Link className={linkClass} href="/mi-cuenta" onClick={closeMenu}>Mi cuenta</Link></li>
       <li>
         <button

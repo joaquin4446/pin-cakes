@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "./admin-catalog-api.js";
-import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
+import { AdminCatalogApiError, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminProductDrafts, updateAdminProductDraft } from "./admin-catalog-api.js";
+import { ADMIN_CATALOG_LOGIN_PATH, ADMIN_HOME_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
 const product = {
@@ -50,6 +50,41 @@ test("admin API pagina productos/categorías con cookie, no-store y señal de ca
   assert.equal(calls[0].options.signal, controller.signal);
   assert.equal(calls[0].options.method, "GET");
   assert.equal(calls[1].url, "http://localhost:8000/api/admin/catalog/categories?page=1&page_size=20");
+});
+
+test("el inicio administrativo consulta solo la primera página y combina los totales reales", async () => {
+  const calls = [];
+  const controller = new AbortController();
+  const drafts = [1, 2].map((number) => ({
+    id: `65abcdef0123456789abcde${number}`,
+    name: `Borrador ${number}`,
+    description: "",
+    category_id: null,
+    status: "draft",
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  }));
+  await withMockedFetch(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/products?")) return Response.json({ ...page([], 17), page_size: 1 });
+    if (String(url).includes("/categories?")) return Response.json({ ...page([], 4), page_size: 1 });
+    return Response.json({ items: drafts, total: 2 });
+  }, async () => {
+    assert.deepEqual(await getAdminDashboardCounts({ signal: controller.signal }), { products: 17, categories: 4, drafts: 2 });
+  });
+  assert.equal(calls.length, 3);
+  assert.ok(calls.some(({ url }) => url.endsWith("/products?page=1&page_size=1")));
+  assert.ok(calls.some(({ url }) => url.endsWith("/categories?page=1&page_size=1")));
+  assert.ok(calls.some(({ url }) => url.endsWith("/drafts")));
+  assert.ok(calls.every(({ options }) => options.credentials === "include" && options.cache === "no-store" && options.signal === controller.signal));
+});
+
+test("el inicio administrativo no disimula fallos de autorización del API", async () => {
+  for (const status of [401, 403]) {
+    await withMockedFetch(async () => new Response("{}", { status }), async () => {
+      await assert.rejects(getAdminDashboardCounts(), (error) => error instanceof AdminCatalogApiError && error.status === status);
+    });
+  }
 });
 
 test("maneja lista vacía y payload no válido, sin fixture de respaldo", async () => {
@@ -217,6 +252,7 @@ test("la confirmación de borrado no llama DELETE al cancelar y bloquea repetici
 
 test("el guard oculta dashboard para anónimo/no ADMIN y permite solo ADMIN", () => {
   assert.equal(ADMIN_CATALOG_LOGIN_PATH, "/iniciar-sesion?next=%2Fadmin%2Fcatalogo");
+  assert.equal(ADMIN_HOME_LOGIN_PATH, "/iniciar-sesion?next=%2Fadmin");
   assert.equal(getAdminCatalogAccess("loading", null), "loading");
   assert.equal(getAdminCatalogAccess("anonymous", null), "anonymous");
   assert.equal(getAdminCatalogAccess("authenticated", { role: "CUSTOMER" }), "forbidden");
@@ -225,10 +261,26 @@ test("el guard oculta dashboard para anónimo/no ADMIN y permite solo ADMIN", ()
   assert.equal(getAdminCatalogAccess("indeterminate", null), "indeterminate");
 });
 
-test("el retorno tras login conserva destino de CUSTOMER y solo admite ruta administrativa local para ADMIN", () => {
+test("el retorno tras login admite rutas locales de admin solo para ADMIN", () => {
   assert.equal(getPostLoginDestination({ role: "CUSTOMER" }, "/admin/catalogo"), "/mi-cuenta");
+  assert.equal(getPostLoginDestination({ role: "CUSTOMER" }, "/admin"), "/mi-cuenta");
   assert.equal(getPostLoginDestination({ role: "EMPLOYEE" }, "/admin/catalogo"), "/mi-cuenta");
-  assert.equal(getPostLoginDestination({ role: "ADMIN" }, "https://evil.example"), "/mi-cuenta");
+  assert.equal(getPostLoginDestination({ role: "EMPLOYEE" }, "/admin"), "/mi-cuenta");
+  assert.equal(getPostLoginDestination({ role: "ADMIN" }, "https://evil.example"), "/admin");
+  assert.equal(getPostLoginDestination({ role: "ADMIN" }, "/admin"), "/admin");
   assert.equal(getPostLoginDestination({ role: "ADMIN" }, "/admin/catalogo"), "/admin/catalogo");
+  assert.equal(getPostLoginDestination({ role: "ADMIN" }, null), "/admin");
   assert.equal(getPostLoginDestination({ role: "CUSTOMER" }, null, { testLaboratory: true }), "/laboratorio/solicitudes");
+});
+
+test("solo la navegación de ADMIN ofrece el nuevo panel y el guard retrasa fetch hasta confirmar acceso", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const navigation = await readFile(new URL("../components/auth-navigation.js", import.meta.url), "utf8");
+  const dashboard = await readFile(new URL("../components/admin-home-dashboard.js", import.meta.url), "utf8");
+  const loginPage = await readFile(new URL("../app/iniciar-sesion/page.js", import.meta.url), "utf8");
+  assert.match(navigation, /user\.role\?\.toUpperCase\(\) === "ADMIN" && !sessionError[\s\S]*href="\/admin"/);
+  assert.match(dashboard, /status !== "authenticated" \|\| sessionError \|\| !userId \|\| !isAdmin/);
+  assert.match(dashboard, /access === "anonymous"/);
+  assert.match(dashboard, /!isAdmin/);
+  assert.match(loginPage, /\["\/admin", "\/admin\/catalogo"\]\.includes\(params\?\.next\)/);
 });
