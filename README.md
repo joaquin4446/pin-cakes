@@ -15,13 +15,13 @@ Proyecto personal de AI Engineering para planificar y construir, por etapas, una
 
 La aplicación actual contiene una landing responsive, catálogo demostrativo, fichas por slug, carrito temporal frontend y los flujos básicos de autenticación cliente (`/registro`, `/iniciar-sesion`, `/mi-cuenta`). En Etapa 5C el catálogo consulta server-side FastAPI; configura `PINCAKES_API_BASE_URL` en el entorno privado de Next.js. Para autenticación, el navegador consulta FastAPI directamente mediante `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL` (default `http://localhost:8000`); copia `frontend/.env.example` a `.env.local` y permite CORS solo para el origen exacto `http://localhost:3000`. FastAPI sigue siendo la autoridad de identidad/sesión y gestiona la cookie HttpOnly; el frontend no guarda credenciales, tokens ni cookie en storage. El estado React y CSRF son volátiles y tras recargar se consulta `/api/auth/me`. Registro crea solo CUSTOMER y requiere login posterior. En 6D.1/6D.2 el cliente consulta y gestiona únicamente su teléfono de contacto en `/mi-cuenta`; la cuenta no crea pedidos ni habilita otras operaciones de backend.
 
-Etapa 8A incorpora API y dashboard de catálogo solo lectura para ADMIN en `/admin/catalogo`. La pantalla consume páginas de `/api/admin/catalog/products` y `/api/admin/catalog/categories` usando la URL pública de auth ya configurada, credenciales incluidas y `no-store`; etiqueta explícitamente el contenido como demostrativo. La UI no concede permisos: la API exige sesión activa ADMIN. CUSTOMER/EMPLOYEE no reciben los datos en pantalla y anónimos tienen camino a login; al completar login, únicamente ADMIN puede volver a esa ruta. No hay operaciones de catálogo ni gestión de usuarios.
+Etapa 8A incorpora API y dashboard de catálogo para ADMIN en `/admin/catalogo`. Productos y categorías demo siguen siendo de solo lectura; 8A.3 añade borradores privados en `catalog_product_drafts`, sin publicarlos ni escribir en `products`. Crear/listar borradores requiere ADMIN y un gate local apagado por defecto, además de configuración no productiva y Mongo loopback permitido. La gestión de cuentas ADMIN sigue fuera de alcance.
 
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
-backend/        FastAPI + PyMongo Async: catálogo, auth/sesiones y perfil privado (Etapas 5B–6D.1)
-frontend/       Next.js + Tailwind/PostCSS (Etapas 2, 3A, 3B, 5C y 8A.2)
+backend/        FastAPI + PyMongo Async: catálogo, auth/sesiones, perfil y borradores privados (Etapas 5B–6D.1 y 8A.3)
+frontend/       Next.js + Tailwind/PostCSS (Etapas 2, 3A, 3B, 5C y 8A.3)
 docs/           documentación auxiliar y activos oficiales
 memory-bank/    contexto, arquitectura, decisiones y progreso
 specs/          requisitos y contratos conceptuales
@@ -42,7 +42,7 @@ AGENTS.md       instrucciones generales para agentes
 7A. Diseño funcional y arquitectura de solicitudes de pedido — **documentado; no implementado**.
 7B. MVP y contrato técnico de solicitudes — **documentación cerrada; no implementado**. Véanse [`specs/ORDER_SPEC.md`](specs/ORDER_SPEC.md), [`specs/ORDER_MVP_DECISIONS.md`](specs/ORDER_MVP_DECISIONS.md) y [`specs/FRONTEND_SPEC.md`](specs/FRONTEND_SPEC.md). Las rutas son conceptuales, no existentes. Gates P0/P1 siguen pendientes; catálogo demo no se usa para pedidos reales.
 7C. Solicitudes — **7C.1/7C.1.1 implementadas y publicadas; interfaz de laboratorio 7C.2 en validación parcial**. La UI usa únicamente sesiones TEST y solicitudes sintéticas; no habilita el carrito ni flujos comerciales. No se ha completado E2E con FastAPI/Mongo para esta continuación. Imágenes permanecen diferidas.
-8A.1. API privada de lectura paginada de catálogo ADMIN — **integrada en `main`**. 8A.2. Dashboard frontend de catálogo — progreso de esta rama; validación de sesión ADMIN real sigue dependiendo de una cuenta autorizada no creada/promovida durante el trabajo.
+8A.1. API privada de lectura paginada de catálogo ADMIN — **integrada en `main`**. 8A.2. Dashboard de solo lectura — **implementado**. 8A.3. Borradores privados de productos — **implementados en rama de etapa**; gate apagado por defecto, sin publicación ni escritura en `products`. Validación manual con sesión ADMIN real pendiente; no se crea ni promueve una cuenta privilegiada.
 8. Paneles de cliente, empleado y administrador.
 9. Integración integral.
 10. Auditoría y entrega.

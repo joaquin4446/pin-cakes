@@ -1,5 +1,13 @@
 # Progreso
 
+## Etapa 8A.3 — borradores privados de productos (implementación en rama)
+- Se agregan `GET/POST /api/admin/catalog/drafts` para ADMIN y persistencia aislada en `catalog_product_drafts`. El estado `draft` lo impone servidor; no hay operación que cree/publique en `products`. La categoría opcional se valida contra categoría demo activa y schemas/serializadores usan allowlist estricta.
+- El gate `PINCAKES_ADMIN_PRODUCT_DRAFTS_ENABLED` queda apagado por defecto. Aun habilitado, la configuración debe ser no productiva y limitarse a URI Mongo simple de loopback y base permitida (demo exacta en development o sufijo `_test` en test); runtime vuelve a validar y requiere peer loopback. Origin/CSRF se exigen en POST y errores Mongo se sanitizan como 503.
+- `/admin/catalogo` suma pestaña privada de borradores, formulario, carga/empty/error/reintento y manejo de cancelación; la UI conserva campos si falla creación y no afirma publicación. El GET se difiere hasta abrir la pestaña con ADMIN.
+- Validaciones finales automatizadas: backend `pytest -q` 135 passed, Ruff `check app tests scripts` limpio y `pip check` sin dependencias rotas; frontend `npm test` 53/53, `npm run lint` limpio y `npm run build` exitoso. El primer Ruff encontró formato de imports corregido; el primer lint frontend detectó setState síncrono en efecto, que se movió a handlers de pestaña/reintento y se volvió a validar. `git diff --check` limpio en revisión previa; repetir tras cambios finales.
+- No se creó ni promovió ADMIN. Sin sesión ADMIN autorizada, validación manual de UI/HTTP con identidad real queda pendiente; las pruebas con dobles no la reemplazan. No se hizo integración Mongo real.
+- Commit/push pendientes al momento de esta entrada. Cerrar la etapa solo tras auditoría final, publicación autorizada en `origin/feature/admin-product-drafts-8a3` y verificación SHA/árbol limpio; no integrar a `main` ni iniciar otra etapa.
+
 ## Etapa 8A.2 — dashboard frontend privado de catálogo ADMIN (implementación)
 - Se integró 8A.1 a `main` por fast-forward y se confirmó el mismo SHA en `origin/main`; esta etapa continúa desde `feature/admin-catalog-ui-8a2`.
 - Ruta `/admin/catalogo` con vistas paginadas de productos y categorías, aviso permanente “Datos demostrativos”, conteo, navegación anterior/siguiente y estados loading/empty/error/retry. No hay acciones de catálogo ni precio presentado como oferta.

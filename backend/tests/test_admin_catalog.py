@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime
 from typing import Any
 
@@ -42,6 +43,14 @@ class Collection:
     def find(self, query: dict[str, Any]) -> Cursor:
         return Cursor([doc.copy() for doc in self.documents if _matches(doc, query)])
 
+    async def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
+        return next((doc.copy() for doc in self.documents if _matches(doc, query)), None)
+
+    async def insert_one(self, document: dict[str, Any]) -> Any:
+        stored = {"_id": ObjectId(), **document}
+        self.documents.append(stored)
+        return type("InsertResult", (), {"inserted_id": stored["_id"]})()
+
     async def count_documents(self, query: dict[str, Any]) -> int:
         return sum(_matches(doc, query) for doc in self.documents)
 
@@ -52,6 +61,7 @@ class Database:
         self.collections = {
             "products": Collection(products),
             "categories": Collection(categories),
+            "catalog_product_drafts": Collection(),
         }
 
     def __getitem__(self, name: str) -> Collection:
@@ -93,17 +103,24 @@ def _category(name: str, **extra: Any) -> dict[str, Any]:
     }
 
 
-def _client(role: str | None, database: Any) -> TestClient:
-    app = create_app(Settings(_env_file=None))
+def _client(role: str | None, database: Any, *, drafts_enabled: bool = False) -> TestClient:
+    app = create_app(Settings(
+        admin_product_drafts_enabled=drafts_enabled,
+        mongodb_uri="mongodb://127.0.0.1:27017/",
+        mongodb_uri_alias=None,
+        mongodb_database="pin_cakes_catalog_demo",
+        mongodb_database_alias=None,
+        _env_file=None,
+    ))
     app.dependency_overrides[get_database] = lambda: database
     if role is not None:
         app.dependency_overrides[get_auth_context] = lambda: {
             "database": database,
             "user": {"_id": ObjectId(), "role": role, "is_active": True},
-            "session": {},
+            "session": {"csrf_hash": hashlib.sha256(b"synthetic-csrf").hexdigest()},
             "token": "synthetic-session-token",
         }
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 12345))
 
 
 def test_admin_catalog_requires_authenticated_admin_role() -> None:
@@ -201,3 +218,77 @@ def test_admin_catalog_pagination_bounds_are_validated() -> None:
     with _client("ADMIN", Database()) as client:
         assert client.get("/api/admin/catalog/products?page=0").status_code == 422
         assert client.get("/api/admin/catalog/products?page_size=101").status_code == 422
+
+
+def test_admin_product_drafts_are_private_and_separate_from_public_products() -> None:
+    category = _category("tortas")
+    database = Database(products=[_product("Public cake")], categories=[category])
+    payload = {"name": "  New cake  ", "description": "  Private idea  ", "category_id": str(category["_id"])}
+    with _client(None, database, drafts_enabled=True) as anonymous, _client(
+        "CUSTOMER", database, drafts_enabled=True
+    ) as customer, _client("ADMIN", database, drafts_enabled=True) as admin:
+        assert anonymous.get("/api/admin/catalog/drafts").status_code == 401
+        assert customer.get("/api/admin/catalog/drafts").status_code == 403
+        forbidden_post = customer.post("/api/admin/catalog/drafts", json=payload)
+        assert forbidden_post.status_code == 403
+        missing_csrf = admin.post("/api/admin/catalog/drafts", json=payload, headers={"Origin": "http://localhost:3000"})
+        wrong_origin = admin.post(
+            "/api/admin/catalog/drafts", json=payload,
+            headers={"Origin": "https://untrusted.example", "X-CSRF-Token": "synthetic-csrf"},
+        )
+        created = admin.post(
+            "/api/admin/catalog/drafts", json=payload,
+            headers={"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"},
+        )
+        listed = admin.get("/api/admin/catalog/drafts")
+        public = admin.get("/api/catalog/products")
+
+    assert missing_csrf.status_code == 403
+    assert wrong_origin.status_code == 403
+    assert created.status_code == 201
+    result = created.json()
+    assert result["name"] == "New cake"
+    assert result["description"] == "Private idea"
+    assert result["category_id"] == str(category["_id"])
+    assert result["status"] == "draft"
+    assert set(result) == {"id", "name", "description", "category_id", "status", "created_at", "updated_at"}
+    assert listed.status_code == 200 and listed.json()["total"] == 1
+    assert len(database["catalog_product_drafts"].documents) == 1
+    assert len(database["products"].documents) == 1
+    assert "New cake" not in public.text
+
+
+def test_admin_product_draft_validation_and_feature_gate_do_not_write() -> None:
+    database = Database(categories=[_category("tortas")])
+    with _client("ADMIN", database, drafts_enabled=False) as disabled:
+        assert disabled.get("/api/admin/catalog/drafts").status_code == 404
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+        short_name = client.post("/api/admin/catalog/drafts", json={"name": "x"}, headers=headers)
+        extra_field = client.post("/api/admin/catalog/drafts", json={"name": "Valid name", "price": 100}, headers=headers)
+        bad_category = client.post("/api/admin/catalog/drafts", json={"name": "Valid name", "category_id": "invalid"}, headers=headers)
+    assert short_name.status_code == 422
+    assert extra_field.status_code == 422
+    assert bad_category.status_code == 422
+    assert database["catalog_product_drafts"].documents == []
+
+
+def test_admin_product_draft_database_failure_is_generic() -> None:
+    class FailingCollection(Collection):
+        async def insert_one(self, _document: dict[str, Any]) -> Any:
+            raise ServerSelectionTimeoutError("synthetic private failure")
+
+    class FailingDatabase(Database):
+        def __getitem__(self, name: str) -> Collection:
+            if name == "catalog_product_drafts":
+                return FailingCollection()
+            return super().__getitem__(name)
+
+    with _client("ADMIN", FailingDatabase(), drafts_enabled=True) as client:
+        response = client.post(
+            "/api/admin/catalog/drafts", json={"name": "Valid draft"},
+            headers={"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Catalog service is temporarily unavailable"
+    assert "synthetic private failure" not in response.text

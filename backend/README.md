@@ -46,6 +46,14 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 - Son rutas únicamente GET. No hay creación de ADMIN, formularios ni mutaciones; el registro público continúa rechazando el campo `role` y creando solo CUSTOMER. La gestión/bootstrap de cuentas ADMIN no forma parte de esta etapa.
 - Fallos de Mongo se responden con 503 genérico. Las respuestas no son una oferta comercial; el catálogo continúa siendo demostrativo.
 
+## Borradores privados de productos (Etapa 8A.3)
+
+- `GET /api/admin/catalog/drafts` lista hasta 100 borradores recientes y `POST /api/admin/catalog/drafts` crea uno. Ambos requieren sesión activa ADMIN; el POST también exige Origin confiable y CSRF. Anónimo responde 401, CUSTOMER/EMPLOYEE 403.
+- Los datos se guardan exclusivamente en `catalog_product_drafts`; el estado lo fija el servidor como `draft`. Listado y creación no mutan `products` ni el catálogo público. Si se indica `category_id`, debe corresponder a una categoría demo activa. Los schemas rechazan campos extra y las respuestas solo exponen ID, nombre, descripción, categoría opcional, estado y timestamps.
+- La capacidad está desactivada por defecto mediante `PINCAKES_ADMIN_PRODUCT_DRAFTS_ENABLED=false`. Para habilitarla, el entorno efectivo debe ser `development` o `test`, URI Mongo plana sin credenciales/opciones hacia loopback (puerto ausente o 27017) y destino exacto `pin_cakes_catalog_demo` en development o una base `_test` en test. Cada request vuelve a validar el target y exige peer HTTP loopback; una configuración insegura falla cerrada con 404. No es una protección suficiente para despliegues detrás de proxy ni una autorización para exponer la función en redes.
+- Fallos de Mongo responden 503 genérico. El gate no configura cuentas ADMIN ni habilita publicación, edición de productos, precios u otros campos comerciales.
+- Pruebas con repositorios/clientes fake no validan Mongo real ni sustituyen la revisión manual de una sesión ADMIN autorizada. No crear ni promover ADMIN para esta etapa; si no hay sesión ya autorizada, esa comprobación queda pendiente.
+
 ## Registro de clientes (Etapa 6A)
 
 `POST /api/auth/register` crea exclusivamente una cuenta `CUSTOMER`. Solicita `first_name`, `last_name`, `email`, `password` y `confirm_password`; rechaza propiedades extra, incluido cualquier `role`. Nombres se recortan; email se recorta y normaliza a minúsculas (sin modificar alias `+` ni puntos); password tiene longitud de 12 a 128 caracteres y confirmación exacta. Respuestas: 201 al crear, 409 por email existente, 422 por entrada inválida y 503 genérico si Mongo no está disponible. La colección `users` crea idempotentemente el índice único `user_email_unique` al registrar y Mongo maneja duplicados concurrentes.

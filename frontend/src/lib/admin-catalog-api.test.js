@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, getAdminCatalogErrorMessage, getAdminCatalogPage } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminProductDraft, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -90,6 +90,49 @@ test("clasifica errores HTTP, red y JSON inválido en mensajes neutros", async (
   await withMockedFetch(async () => new Response("not json", { status: 200 }), async () => {
     await assert.rejects(getAdminCatalogPage("products"), (error) => error.kind === "invalid-payload");
   });
+});
+
+test("lista privada y crea borrador con cookie, CSRF, no-store y payload allowlist", async () => {
+  const draft = {
+    id: "65abcdef0123456789abcdef", name: "Pastel privado", description: "Idea", category_id: null,
+    status: "draft", created_at: "2026-02-01T12:00:00Z", updated_at: "2026-02-01T12:00:00Z",
+  };
+  const calls = [];
+  await withMockedFetch(async (url, options) => {
+    calls.push({ url: String(url), options });
+    return Response.json(calls.length === 1 ? { items: [draft], total: 1 } : draft, { status: calls.length === 1 ? 200 : 201 });
+  }, async () => {
+    assert.equal((await getAdminProductDrafts()).items[0].status, "draft");
+    assert.equal((await createAdminProductDraft({ name: draft.name, description: draft.description, category_id: null }, "csrf-secret")).id, draft.id);
+  });
+  assert.equal(calls[0].url, "http://localhost:8000/api/admin/catalog/drafts");
+  assert.equal(calls[0].options.credentials, "include");
+  assert.equal(calls[0].options.cache, "no-store");
+  assert.equal(calls[1].options.method, "POST");
+  assert.equal(calls[1].options.headers["X-CSRF-Token"], "csrf-secret");
+  assert.deepEqual(JSON.parse(calls[1].options.body), { name: draft.name, description: draft.description, category_id: null });
+});
+
+test("rechaza borradores inválidos y no expone errores del servidor", async () => {
+  await withMockedFetch(async () => Response.json({ items: [{ id: "x", status: "published" }], total: 1 }), async () => {
+    await assert.rejects(getAdminProductDrafts(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
+  });
+  await withMockedFetch(async () => Response.json({ detail: "database secret" }, { status: 503 }), async () => {
+    await assert.rejects(createAdminProductDraft({ name: "Valid", description: "", category_id: null }, "csrf"), (error) => {
+      assert.equal(error.kind, "unavailable");
+      assert.equal(getAdminCatalogErrorMessage(error).includes("database secret"), false);
+      return true;
+    });
+  });
+});
+
+test("el dashboard vuelve a cargar borradores tras cambiar la pestaña y conserva el formulario en fallo", async () => {
+  const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
+  assert.match(source, /resource !== "drafts"\) return undefined/);
+  assert.match(source, /Conservamos el contenido del formulario/);
+  assert.match(source, /setDraftForm\(\{ name: "", description: "", category_id: "" \}\)/);
+  assert.doesNotMatch(source, /useEffect\(\(\) => \{[\s\S]{0,250}?setDraftState\(\{ status: "loading"/);
+  assert.match(source, /catch \(error\) \{[\s\S]*?setDraftError/);
 });
 
 test("el guard oculta dashboard para anónimo/no ADMIN y permite solo ADMIN", () => {

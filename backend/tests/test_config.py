@@ -46,6 +46,60 @@ def test_order_test_api_is_disabled_by_default() -> None:
     assert settings.test_order_api_enabled is False
 
 
+def test_admin_product_drafts_are_disabled_by_default_and_allow_only_local_targets() -> None:
+    assert Settings(_env_file=None).admin_product_drafts_enabled is False
+    development = Settings(
+        environment="development",
+        admin_product_drafts_enabled=True,
+        mongodb_uri="mongodb://localhost:27017/",
+        mongodb_database="pin_cakes_catalog_demo",
+        _env_file=None,
+    )
+    assert development.admin_product_drafts_enabled is True
+    test = Settings(
+        environment="test",
+        admin_product_drafts_enabled=True,
+        mongodb_uri="mongodb://127.0.0.1:27017/",
+        mongodb_database="admin_drafts_test",
+        _env_file=None,
+    )
+    assert test.admin_product_drafts_enabled is True
+
+
+@pytest.mark.parametrize(
+    ("environment", "uri", "database"),
+    [
+        ("production", "mongodb://localhost:27017/", "pin_cakes_catalog_demo"),
+        ("development", "mongodb://remote.example/", "pin_cakes_catalog_demo"),
+        ("development", "mongodb://localhost:27017/", "other_database"),
+        ("test", "mongodb://localhost:27017/", "not_isolated"),
+        ("test", "mongodb://localhost:27018/", "admin_drafts_test"),
+        ("test", "mongodb://user:secret@localhost/", "admin_drafts_test"),
+    ],
+)
+def test_admin_product_drafts_reject_unsafe_targets(environment: str, uri: str, database: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            environment=environment,
+            admin_product_drafts_enabled=True,
+            mongodb_uri=uri,
+            mongodb_database=database,
+            _env_file=None,
+        )
+
+
+def test_admin_product_drafts_validate_effective_mongo_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MONGODB_DATABASE", "remote_db")
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="development",
+            admin_product_drafts_enabled=True,
+            mongodb_uri="mongodb://localhost:27017/",
+            mongodb_database="pin_cakes_catalog_demo",
+            _env_file=None,
+        )
+
+
 def test_order_test_api_requires_test_environment_local_mongo_and_isolated_database() -> None:
     settings = Settings(
         environment="test",

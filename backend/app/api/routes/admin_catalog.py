@@ -1,18 +1,56 @@
+from ipaddress import ip_address
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from bson import ObjectId
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
-from app.api.dependencies import get_database, require_roles
+from app.api.dependencies import (
+    AuthContextDep,
+    get_database,
+    require_csrf,
+    require_roles,
+    require_trusted_origin,
+)
+from app.core.config import validate_admin_product_drafts_configuration
+from app.repositories.admin_product_drafts import (
+    create_product_draft,
+    list_product_drafts,
+    serialize_product_draft,
+)
 from app.repositories.catalog import list_admin_categories, list_admin_products
 from app.schemas.admin_catalog import AdminCatalogPage, AdminCategoryPage
+from app.schemas.admin_product_drafts import (
+    AdminProductDraft,
+    AdminProductDraftCreate,
+    AdminProductDraftPage,
+)
 
 router = APIRouter(prefix="/admin/catalog", tags=["admin-catalog"])
 AdminDep = Annotated[dict, Depends(require_roles("ADMIN"))]
 DatabaseDep = Annotated[AsyncDatabase, Depends(get_database)]
 Page = Annotated[int, Query(ge=1)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
+
+
+def _require_drafts_enabled(request: Request) -> None:
+    settings = request.app.state.settings
+    try:
+        validate_admin_product_drafts_configuration(settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Not found") from exc
+
+    peer = request.client.host if request.client is not None else None
+    try:
+        is_loopback = peer is not None and ip_address(peer).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+DraftsEnabledDep = Annotated[None, Depends(_require_drafts_enabled)]
 
 
 @router.get("/products", response_model=AdminCatalogPage)
@@ -41,6 +79,51 @@ async def get_admin_categories(
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
     return AdminCategoryPage(items=items, total=total, page=page, page_size=page_size)
+
+
+@router.get("/drafts", response_model=AdminProductDraftPage)
+async def get_product_drafts(
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    database: DatabaseDep,
+    limit: int = Query(default=100, ge=1, le=100),
+) -> dict:
+    try:
+        items, total = await list_product_drafts(database, limit=limit)
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    return {"items": [serialize_product_draft(item) for item in items], "total": total}
+
+
+@router.post("/drafts", response_model=AdminProductDraft, status_code=status.HTTP_201_CREATED)
+async def post_product_draft(
+    payload: AdminProductDraftCreate,
+    request: Request,
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    context: AuthContextDep,
+    database: DatabaseDep,
+    csrf_header: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> dict:
+    require_trusted_origin(request)
+    require_csrf(context, csrf_header)
+    category_id = None
+    if payload.category_id is not None:
+        if not ObjectId.is_valid(payload.category_id):
+            raise HTTPException(status_code=422, detail="Invalid category")
+        category_id = ObjectId(payload.category_id)
+    try:
+        draft = await create_product_draft(
+            database,
+            name=payload.name,
+            description=payload.description,
+            category_id=category_id,
+        )
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    if draft is None:
+        raise HTTPException(status_code=422, detail="Invalid category")
+    return serialize_product_draft(draft)
 
 
 def _database_unavailable() -> HTTPException:

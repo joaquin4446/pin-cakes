@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     docs_enabled: bool = True
     test_order_api_enabled: bool = False
+    admin_product_drafts_enabled: bool = False
     mongodb_uri: SecretStr = Field(
         default=SecretStr("mongodb://127.0.0.1:27017/"), repr=False
     )
@@ -55,6 +56,8 @@ class Settings(BaseSettings):
             raise ValueError("session cookies must use Secure in production")
         if self.test_order_api_enabled:
             validate_test_order_configuration(self)
+        if self.admin_product_drafts_enabled:
+            validate_admin_product_drafts_configuration(self)
         return self
 
     @property
@@ -91,6 +94,23 @@ def validate_test_order_configuration(settings: Settings) -> None:
         not _is_local_http_origin(str(origin)) for origin in settings.test_order_allowed_origins
     ):
         raise ValueError("test order API requires explicit local HTTP origins")
+
+
+def validate_admin_product_drafts_configuration(settings: Settings) -> None:
+    """Fail closed unless draft writes target an explicitly isolated local MongoDB."""
+    if not settings.admin_product_drafts_enabled:
+        raise ValueError("admin product drafts are disabled")
+    if settings.environment not in {"development", "test"}:
+        raise ValueError("admin product drafts are only allowed outside production")
+    if not _LOCAL_TEST_MONGODB_URI.fullmatch(settings.resolved_mongodb_uri.get_secret_value()):
+        raise ValueError("admin product drafts require a plain local MongoDB URI")
+    database = settings.resolved_mongodb_database
+    if settings.environment == "test":
+        valid_database = re.fullmatch(r"[A-Za-z0-9_-]+_test", database) is not None
+    else:
+        valid_database = database == "pin_cakes_catalog_demo"
+    if not valid_database:
+        raise ValueError("admin product drafts require an isolated local database")
 
 
 def _is_local_http_origin(value: str) -> bool:

@@ -90,11 +90,77 @@ export async function getAdminCatalogPage(resource, { page = 1, pageSize = 20, s
   return validatePage(payload, resource);
 }
 
+function validateDraft(item) {
+  if (
+    !isRecord(item) || typeof item.id !== "string" || !item.id ||
+    typeof item.name !== "string" || typeof item.description !== "string" ||
+    !(item.category_id === null || typeof item.category_id === "string") ||
+    item.status !== "draft" || typeof item.created_at !== "string" || typeof item.updated_at !== "string"
+  ) {
+    throw new AdminCatalogApiError("El servicio devolvió un borrador no válido.", { kind: "invalid-payload" });
+  }
+  return item;
+}
+
+export async function getAdminProductDrafts({ signal } = {}) {
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  let payload;
+  try { payload = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  if (!isRecord(payload) || !Array.isArray(payload.items) || !Number.isInteger(payload.total) || payload.total < payload.items.length || payload.items.length > 100 || payload.total > 0 && payload.items.length === 0) {
+    throw new AdminCatalogApiError("El servicio devolvió una lista de borradores no válida.", { kind: "invalid-payload" });
+  }
+  return { ...payload, items: payload.items.map(validateDraft) };
+}
+
+export async function createAdminProductDraft(draft, csrfToken) {
+  if (!isRecord(draft) || typeof draft.name !== "string" || typeof draft.description !== "string" || !(draft.category_id === null || typeof draft.category_id === "string")) {
+    throw new TypeError("Borrador no válido.");
+  }
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrfToken || "" },
+      credentials: "include",
+      cache: "no-store",
+      body: JSON.stringify(draft),
+    });
+  } catch {
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  let payload;
+  try { payload = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  return validateDraft(payload);
+}
+
+function makeHttpError(status) {
+  const kind = status === 401 ? "unauthorized" : status === 403 ? "forbidden" : status === 422 ? "invalid-request" : status === 503 ? "unavailable" : "http";
+  return new AdminCatalogApiError("No fue posible completar la solicitud de catálogo.", { status, kind });
+}
+
 export function getAdminCatalogErrorMessage(error) {
   if (!(error instanceof AdminCatalogApiError)) return "No fue posible cargar el catálogo administrativo.";
   if (error.kind === "unauthorized") return "La sesión ya no está activa. Inicia sesión nuevamente para continuar.";
   if (error.kind === "forbidden") return "Esta cuenta no tiene permiso para consultar el catálogo administrativo.";
-  if (error.kind === "invalid-request") return "La consulta no fue aceptada. Revisa la página solicitada e inténtalo de nuevo.";
+  if (error.kind === "invalid-request") return "La consulta no fue aceptada. Revisa los datos e inténtalo de nuevo.";
   if (error.kind === "unavailable") return "El catálogo administrativo no está disponible temporalmente. Inténtalo de nuevo.";
   if (error.kind === "network") return "No se pudo conectar con el servicio. Comprueba la conexión e inténtalo de nuevo.";
   if (error.kind === "invalid-payload") return "El servicio devolvió datos no válidos. Inténtalo de nuevo más tarde.";
