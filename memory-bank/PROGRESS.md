@@ -1,9 +1,17 @@
 # Progreso
 
-## Etapa 8A.1 — consulta privada del catálogo ADMIN (implementación en esta rama)
+## Etapa 8A.2 — dashboard frontend privado de catálogo ADMIN (implementación)
+- Se integró 8A.1 a `main` por fast-forward y se confirmó el mismo SHA en `origin/main`; esta etapa continúa desde `feature/admin-catalog-ui-8a2`.
+- Ruta `/admin/catalogo` con vistas paginadas de productos y categorías, aviso permanente “Datos demostrativos”, conteo, navegación anterior/siguiente y estados loading/empty/error/retry. No hay acciones de catálogo ni precio presentado como oferta.
+- Cliente de navegador reutiliza `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL`, `credentials: include`, `cache: no-store`, validación de payload y errores 401/403/422/503/red. AbortController descarta solicitudes obsoletas en cambio de vista/página/identidad y al desmontar; no usa localStorage ni fallback del fixture.
+- AuthProvider gobierna la presentación. ADMIN confirmado ve panel y enlace de navegación; CUSTOMER/EMPLOYEE ven denegación sin datos; anónimo tiene enlace login. El retorno local allowlistado a `/admin/catalogo` tras login se permite solo a rol ADMIN; CUSTOMER conserva `/mi-cuenta`.
+- No se creó ni promovió ADMIN. La comprobación manual con sesión ADMIN real queda pendiente; las pruebas automatizadas usan dobles de auth/fetch. RBAC efectivo permanece en FastAPI 8A.1.
+- Validación local: frontend `npm test` 50/50, ESLint limpio y build Next.js exitoso; backend pytest 124/124, Ruff y `pip check` limpios; `git diff --check` ejecutado. No se repitió E2E/A-B de 7C.2. Pendiente commit/publicación y verificación final SHA/árbol limpio.
+
+## Etapa 8A.1 — consulta privada del catálogo ADMIN (integrada en `main`)
 - Se añade lectura paginada de productos y categorías demo en `/api/admin/catalog/products` y `/api/admin/catalog/categories`, protegida por sesión activa y `require_roles("ADMIN")` existente.
 - Respuesta con conteo/página y allowlist de catálogo; productos/categorías solo `is_demo=true`, orden estable y sin campos internos. Errores Mongo genéricos 503.
-- Solo GET. Sin alta/bootstrap de ADMIN, UI, mutaciones ni cambios al catálogo público o carrito. Pendiente la validación y publicación de la rama `feature/admin-catalog-8a1`.
+- Solo GET. Sin alta/bootstrap de ADMIN, UI, mutaciones ni cambios al catálogo público o carrito. La etapa fue validada e integrada a `main` por fast-forward; `feature/admin-catalog-8a1` quedó publicada.
 
 ## Etapa 6A — registro seguro de clientes
 - Implementados `POST /api/auth/register`, esquemas estrictos, CUSTOMER fijo, normalización email trim/lowercase, Argon2id (`pwdlib[argon2]`), índice Mongo único, `email_verified=false` e `is_active=true` inicial.

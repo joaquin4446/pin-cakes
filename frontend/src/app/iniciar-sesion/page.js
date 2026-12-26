@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }) {
         <p className="eyebrow">Qué gusto verte</p>
         <h1 className="mt-3 font-serif text-3xl font-semibold tracking-tight text-brand-ink sm:text-4xl">Iniciar sesión</h1>
         {params?.registro === "ok" && <p aria-live="polite" className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950" role="status">Tu cuenta se creó correctamente. Inicia sesión para continuar.</p>}
-        <AuthForm mode="login" />
+        <AuthForm mode="login" returnTo={params?.next === "/admin/catalogo" ? params.next : null} />
       </div>
     </main>
   );

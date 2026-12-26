@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useAuth } from "@/context/auth-context";
 import { AuthApiError, registerCustomer } from "@/lib/auth-api";
+import { getPostLoginDestination } from "@/lib/auth-navigation";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 
 const TEST_LABORATORY = process.env.NODE_ENV === "development" &&
@@ -12,7 +13,7 @@ const TEST_LABORATORY = process.env.NODE_ENV === "development" &&
 
 const initialValues = { first_name: "", last_name: "", email: "", password: "", confirm_password: "" };
 
-export default function AuthForm({ mode }) {
+export default function AuthForm({ mode, returnTo = null }) {
   const isRegister = mode === "register";
   const router = useRouter();
   const { login, status, sessionError, refresh } = useAuth();
@@ -56,8 +57,8 @@ export default function AuthForm({ mode }) {
         router.replace(TEST_LABORATORY ? "/iniciar-sesion?registro=ok&test=true" : "/iniciar-sesion?registro=ok");
         return;
       }
-      await login({ email, password: values.password });
-      router.replace(TEST_LABORATORY ? "/laboratorio/solicitudes" : "/mi-cuenta");
+      const user = await login({ email, password: values.password });
+      router.replace(getPostLoginDestination(user, returnTo, { testLaboratory: TEST_LABORATORY }));
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 422 && error.fieldErrors) {
         setErrors({ ...error.fieldErrors, form: getAuthErrorMessage(error, mode) });
