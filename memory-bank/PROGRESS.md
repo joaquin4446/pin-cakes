@@ -134,7 +134,7 @@
 - El laboratorio recibió `/api/orders/fixtures` HTTP 200 con `items: []`; no hay fixture de producto TEST disponible, por lo que el formulario impidió enviar y no se creó ninguna solicitud.
 - El login mediante el formulario real del navegador terminó en navegación al laboratorio; las llamadas autenticadas de fixtures e historial respondieron 200. Esto acredita el login UI de una cuenta, pero no persistencia visual tras recarga ni separación A/B. Se obtuvo 204 al ejecutar logout con CSRF vigente y `/me` posterior respondió 401. La cuenta y su sesión se eliminaron selectivamente después (1 usuario, 1 sesión; 0 órdenes), usando el email sintético exacto; no se borró DB ni colección.
 - No fue posible acreditar dos contextos aislados con la herramienta disponible. No hubo A/B, comparación de owners, 404 cruzados, prueba de logout A frente a B ni matriz responsive/accesibilidad. No se crearon solicitudes. No considerar satisfechos los gates críticos ni publicar 7C.2 como completa.
-- El servidor Next TEST se detuvo con Ctrl+C; fallaron luego sus conexiones HMR esperables. El API TEST queda pendiente de apagado/comprobación al cierre de esta continuación. MongoDB local no se detuvo.
+- Los servidores Next y API TEST se detuvieron con Ctrl+C; las conexiones HMR fallidas posteriores al apagado de Next eran esperables. Se comprobó que los puertos 3001 y 8001 quedaron sin listeners. MongoDB local no se detuvo.
 - **Veredicto de continuación:** el diagnóstico confirma CORS y login UI en una cuenta aislada, pero no la persistencia visual tras recarga ni A/B; además no hay fixture para crear órdenes. 7C.2 sigue PARCIAL. No integrar a `main`; cerrar el entorno TEST y detenerse aquí.
 
 ## Etapa 5B — catálogo MongoDB (validación real completada y publicada)
