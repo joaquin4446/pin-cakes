@@ -13,7 +13,6 @@ import { AuthApiError, getCurrentUser, loginCustomer, logoutCustomer } from "@/l
 import { CustomerProfileApiError, updateCustomerProfile } from "@/lib/customer-profile-api";
 
 const AuthContext = createContext(null);
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [csrfToken, setCsrfToken] = useState(null);
@@ -220,8 +219,8 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   const value = useMemo(
-    () => ({ user, status, sessionError, refresh, login, logout, saveCustomerPhone }),
-    [user, status, sessionError, refresh, login, logout, saveCustomerPhone],
+    () => ({ user, csrfToken, status, sessionError, refresh, login, logout, saveCustomerPhone }),
+    [user, csrfToken, status, sessionError, refresh, login, logout, saveCustomerPhone],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

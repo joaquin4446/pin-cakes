@@ -108,6 +108,7 @@ def test_categories_and_products_are_serialized_without_bson():
     assert products.json()["items"][0]["id"] == str(product_id)
     assert products.json()["items"][0]["category_id"] == str(category_id)
     assert "_id" not in products.json()["items"][0]
+    assert "order_test_fixture" not in products.json()["items"][0]
 
 
 def test_product_slug_returns_404_when_absent():
@@ -158,6 +159,34 @@ def test_public_catalog_lists_all_seven_demo_products_and_three_states():
     assert [item["availability"] for item in response.json()["items"]].count("available") == 4
     assert [item["availability"] for item in response.json()["items"]].count("quote_required") == 1
     assert [item["availability"] for item in response.json()["items"]].count("unavailable") == 2
+
+
+def test_catalog_serializers_exclude_internal_product_and_category_fields():
+    category_id = ObjectId()
+    product_id = ObjectId()
+    category = {
+        "_id": category_id,
+        "slug": "tortas",
+        "name": "Tortas",
+        "is_active": True,
+        "is_demo": True,
+        "internal_note": "must not leak",
+    }
+    product = {
+        **sample_product(),
+        "_id": product_id,
+        "category_id": category_id,
+        "order_test_fixture": True,
+        "internal_note": "must not leak",
+    }
+    with make_client(FakeDatabase(categories=[category], products=[product])) as client:
+        categories = client.get("/api/categories").json()
+        products = client.get("/api/products").json()["items"]
+
+    assert "internal_note" not in categories[0]
+    assert "internal_note" not in products[0]
+    assert "order_test_fixture" not in products[0]
+    CatalogProduct.model_validate(products[0])
 
 
 def test_public_categories_and_products_exclude_non_demo_records():

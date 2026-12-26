@@ -89,7 +89,7 @@ python -m scripts.verify_order_requests --database pin_cakes_orders_test --autho
 
 La integración comprueba dos CUSTOMER que envían solicitudes simultáneamente, reintentos concurrentes con la misma clave y persistencia/ownership de ambos. El runner inspecciona los sockets reales de Uvicorn y falla si alguno no es loopback; esa garantía corresponde al servidor iniciado por este runner. En la API, `request.client.host` identifica únicamente el peer HTTP inmediato: no prueba la ruta completa de red ni es garantía integral frente a proxies, reenvío o cabeceras confiadas. Un proceso con pedidos habilitados no debe exponerse a una red pública; el peer check no sustituye una configuración de despliegue segura.
 
-No usar este script contra producción, staging, URI con opciones/credenciales, bases compartidas ni datos reales. Esta etapa termina en 7C.1; 7C.2 y cualquier activación comercial requieren autorización y decisiones posteriores separadas.
+No usar este script contra producción, staging, URI con opciones/credenciales, bases compartidas ni datos reales. La etapa 7C.1 implementa solo el API sintético; el laboratorio frontend 7C.2 está en validación parcial y no habilita solicitudes comerciales. Cualquier activación comercial requiere decisiones y autorización separadas.
 
 ## Integración con Next.js (Etapa 5C)
 

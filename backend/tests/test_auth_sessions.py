@@ -185,6 +185,93 @@ def test_login_me_and_logout_revoke_session_and_rotate_csrf() -> None:
         assert client.get("/api/auth/me").status_code == 401
 
 
+def test_test_session_uses_separate_cookie_and_is_selected_only_by_test_marker() -> None:
+    database = FakeDatabase()
+    user_id = ObjectId()
+    user = {
+        "_id": user_id,
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.com",
+        "password_hash": hash_password("correct horse battery staple"),
+        "role": "CUSTOMER",
+        "email_verified": False,
+        "is_active": True,
+    }
+    database["users"].documents.append(user)
+
+    async def find_user(query: dict[str, Any]) -> dict[str, Any] | None:
+        for document in database["users"].documents:
+            if all(document.get(key) == value for key, value in query.items()):
+                return document.copy()
+        return None
+
+    database["users"].find_one = find_user  # type: ignore[method-assign]
+    settings = Settings(
+        environment="test",
+        test_order_api_enabled=True,
+        mongodb_database="pin_cakes_orders_test",
+        test_order_allowed_origins=["http://127.0.0.1:3001"],
+        cors_origins=["http://localhost:3000"],
+        _env_file=None,
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_database] = lambda: database
+    from fastapi.testclient import TestClient
+
+    with TestClient(app, client=("127.0.0.1", 50000)) as client:
+        test_headers = {"Origin": "http://127.0.0.1:3001", "X-PinCakes-Test-Session": "true"}
+        test_login = client.post(
+            "/api/auth/login",
+            headers=test_headers,
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+        assert test_login.status_code == 200
+        assert "pin_cakes_test_session=" in test_login.headers["set-cookie"]
+        assert "pin_cakes_session=" not in test_login.headers["set-cookie"]
+        test_token = client.cookies.get("pin_cakes_test_session")
+        assert test_token
+        assert client.get("/api/auth/me", headers=test_headers).status_code == 200
+        rejected_test_origin = client.post(
+            "/api/auth/login",
+            headers={"Origin": "http://localhost:3000", "X-PinCakes-Test-Session": "true"},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+        assert rejected_test_origin.status_code == 403
+
+        regular_me = client.get("/api/auth/me", headers={"Origin": "http://127.0.0.1:3001"})
+        assert regular_me.status_code == 404
+        regular_login = client.post(
+            "/api/auth/login",
+            headers={"Origin": "http://127.0.0.1:3001"},
+            json={"email": "ada@example.com", "password": "correct horse battery staple"},
+        )
+        assert regular_login.status_code == 404
+        regular_register = client.post(
+            "/api/auth/register",
+            headers={"Origin": "http://127.0.0.1:3001"},
+            json={
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@example.com",
+                "password": "correct horse battery staple",
+                "confirm_password": "correct horse battery staple",
+            },
+        )
+        assert regular_register.status_code == 404
+        assert not any(item.get("email") == "grace@example.com" for item in database["users"].documents)
+
+        logout = client.post(
+            "/api/auth/logout",
+            headers={**test_headers, "X-CSRF-Token": test_login.json()["csrf_token"]},
+        )
+        assert logout.status_code == 204
+        assert "pin_cakes_test_session" in logout.headers.get("set-cookie", "")
+        assert "Max-Age=0" in logout.headers["set-cookie"]
+        assert client.get("/api/auth/me", headers=test_headers).status_code == 401
+        assert client.get("/api/auth/me", headers={"Origin": "http://127.0.0.1:3001"}).status_code == 404
+
+
 def test_customer_profile_is_private_persistent_and_csrf_protected() -> None:
     client, database, user = setup_client()
     with client:

@@ -25,18 +25,18 @@ from app.repositories.orders import (
 )
 from app.schemas.orders import OrderCreate
 
-ORIGIN = "http://localhost:3000"
+ORIGIN = "http://localhost:3001"
 
 
 class FakeCursor:
     def __init__(self, documents: list[dict[str, Any]]) -> None:
         self.documents = documents
 
-    def sort(self, fields: Any) -> FakeCursor:
+    def sort(self, fields: Any, direction: int = 1) -> FakeCursor:
         if isinstance(fields, str):
-            fields = [(fields, 1)]
-        for field, direction in reversed(fields):
-            self.documents.sort(key=lambda item: item.get(field), reverse=direction < 0)
+            fields = [(fields, direction)]
+        for field, sort_direction in reversed(fields):
+            self.documents.sort(key=lambda item: item.get(field), reverse=sort_direction < 0)
         return self
 
     def limit(self, count: int) -> FakeCursor:
@@ -109,6 +109,7 @@ def make_client(database: FakeDatabase, customer_id: ObjectId | None = None) -> 
         test_order_api_enabled=True,
         mongodb_uri="mongodb://127.0.0.1:27017/",
         mongodb_database="orders_test",
+        test_order_allowed_origins=[ORIGIN],
         _env_file=None,
     )
     app = create_app(settings)
@@ -170,6 +171,22 @@ def test_order_routes_are_absent_when_feature_flag_is_off(environment: str) -> N
     assert "/api/orders" not in app.openapi()["paths"]
 
 
+def test_test_order_origins_reject_non_loopback_and_are_not_added_to_production_cors() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="test",
+            test_order_api_enabled=True,
+            mongodb_database="orders_test",
+            test_order_allowed_origins=["https://example.com"],
+            _env_file=None,
+        )
+    app = create_app(Settings(environment="test", _env_file=None))
+    assert not any(
+        isinstance(route, APIRoute) and route.path.startswith("/api/orders")
+        for route in app.routes
+    )
+
+
 def test_disabled_order_api_does_not_initialize_indexes_at_lifespan() -> None:
     app = create_app(Settings(environment="development", _env_file=None))
 
@@ -209,6 +226,7 @@ def test_order_routes_still_check_session_role_and_runtime_gate() -> None:
         test_order_api_enabled=True,
         mongodb_uri="mongodb://127.0.0.1:27017/",
         mongodb_database="orders_test",
+        test_order_allowed_origins=[ORIGIN],
         _env_file=None,
     )
     app = create_app(settings)
@@ -226,6 +244,67 @@ def test_order_routes_still_check_session_role_and_runtime_gate() -> None:
         assert client.get("/api/orders").status_code == 403
         settings.environment = "development"  # type: ignore[misc]
         assert client.get("/api/orders").status_code == 404
+
+
+def test_fixture_route_requires_customer_and_only_returns_public_fixture_choices() -> None:
+    database = FakeDatabase()
+    owner = ObjectId()
+    active_category, inactive_category = ObjectId(), ObjectId()
+    database["categories"].documents.extend(
+        [
+            {"_id": active_category, "is_demo": True, "is_active": True, "name": "Active"},
+            {"_id": inactive_category, "is_demo": True, "is_active": False, "name": "Inactive"},
+        ]
+    )
+    eligible_id, inactive_id, real_id, unavailable_id = (ObjectId() for _ in range(4))
+    database["products"].documents.extend(
+        [
+            {"_id": eligible_id, "category_id": active_category, "is_demo": True, "order_test_fixture": True,
+             "availability": "available", "name": "Synthetic cake", "slug": "synthetic-cake",
+             "price_amount": 12345, "currency": "XXX"},
+            {"_id": inactive_id, "category_id": inactive_category, "is_demo": True, "order_test_fixture": True,
+             "availability": "available", "name": "Inactive category", "slug": "inactive-category"},
+            {"_id": real_id, "category_id": active_category, "is_demo": False, "order_test_fixture": True,
+             "availability": "available", "name": "Real product", "slug": "real-product"},
+            {"_id": unavailable_id, "category_id": active_category, "is_demo": True, "order_test_fixture": True,
+             "availability": "unavailable", "name": "Unavailable", "slug": "unavailable"},
+        ]
+    )
+    with make_client(database, owner) as client:
+        response = client.get("/api/orders/fixtures")
+        app = client.app
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [{"id": str(eligible_id), "slug": "synthetic-cake", "name": "Synthetic cake"}]
+    }
+    assert "order_test_fixture" not in response.text
+    assert "price_amount" not in response.text
+
+    app.dependency_overrides[get_auth_context] = lambda: {
+        "database": database,
+        "user": {"_id": ObjectId(), "role": "EMPLOYEE", "is_active": True},
+        "session": {},
+        "token": "synthetic-token",
+    }
+    with TestClient(app, client=("127.0.0.1", 50000)) as client:
+        assert client.get("/api/orders/fixtures").status_code == 403
+
+
+def test_fixture_route_reports_database_failure_without_internal_details() -> None:
+    class FailingCollection:
+        def find(self, *_args: Any) -> Any:
+            raise PyMongoError("synthetic private database detail")
+
+    class FailingDatabase:
+        def __getitem__(self, _name: str) -> FailingCollection:
+            return FailingCollection()
+
+    with make_client(FailingDatabase()) as client:  # type: ignore[arg-type]
+        response = client.get("/api/orders/fixtures")
+
+    assert response.status_code == 503
+    assert "synthetic private database detail" not in response.text
 
 
 def test_order_routes_reject_non_loopback_http_peers() -> None:
@@ -405,7 +484,8 @@ def test_order_indexes_are_initialized_once_at_test_app_startup_and_failure_bloc
     database = FakeDatabase()
     settings = Settings(
         environment="test", test_order_api_enabled=True,
-        mongodb_uri="mongodb://127.0.0.1:27017/", mongodb_database="orders_test", _env_file=None,
+        mongodb_uri="mongodb://127.0.0.1:27017/", mongodb_database="orders_test",
+        test_order_allowed_origins=[ORIGIN], _env_file=None,
     )
 
     class FakeMongoClient:

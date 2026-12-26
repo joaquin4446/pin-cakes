@@ -1,6 +1,9 @@
 import AccountContent from "@/components/account-content";
 import SiteFooter from "@/components/site-footer";
 import SiteHeader from "@/components/site-header";
+import { notFound } from "next/navigation";
+
+const TEST_LABORATORY = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true";
 
 export const metadata = {
   title: "Mi cuenta | Pin Cakes",
@@ -9,6 +12,7 @@ export const metadata = {
 };
 
 export default function AccountPage() {
+  if (TEST_LABORATORY) notFound();
   return (
     <>
       <SiteHeader />

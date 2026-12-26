@@ -1,6 +1,6 @@
 # Pin Cakes — Frontend
 
-Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, catálogo conectado server-side a FastAPI, carrito temporal en memoria y autenticación básica de clientes (`/registro`, `/iniciar-sesion`, `/mi-cuenta`). El backend FastAPI es la única autoridad para identidad y sesión; no hay pedidos, checkout, verificación/recuperación de correo ni administración.
+Frontend de Pin Cakes, creado con JavaScript, React y Next.js App Router. Incluye landing responsive, catálogo conectado server-side a FastAPI, carrito temporal en memoria, autenticación básica de clientes (`/registro`, `/iniciar-sesion`, `/mi-cuenta`) y un laboratorio local de solicitudes sintéticas en validación parcial. El laboratorio usa sesión/cookie TEST separada, no envía el carrito y no habilita pedidos, checkout ni actividad comercial.
 
 ## Requisitos
 
@@ -15,6 +15,8 @@ Desde esta carpeta:
 npm install
 npm run dev
 ```
+
+El laboratorio no se inicia con el comando normal. Su launcher separado (`npm run dev:test-lab`) exige `PINCAKES_TEST_ORDER_UI_ENABLED=true`, `PINCAKES_TEST_DATABASE_ISOLATED=true`, host `127.0.0.1` y URLs loopback HTTP de API/auth en el puerto TEST configurado. Solo lanza Next; **no inicia FastAPI/Mongo ni verifica por sí mismo la URI o base efectiva**. No usar hasta identificar y confirmar un destino Mongo local aislado terminado en `_test`, y arrancar la API TEST con su configuración validada.
 
 Copia `.env.example` a `.env.local` y confirma que la API use `http://localhost:8000` y permita el origen exacto `http://localhost:3000` en `PINCAKES_CORS_ORIGINS`. `.env.local` no debe versionarse. El valor público `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL` solo configura la URL HTTP de FastAPI, no es secreto. Para autenticación local usa exactamente `localhost` en ambos puertos; no mezcles `127.0.0.1` y `localhost`, pues son sitios/orígenes diferentes.
 

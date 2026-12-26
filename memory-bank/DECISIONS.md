@@ -143,3 +143,11 @@
 - **Pendiente:** gates P0/P1/P2, alternativas, riesgos, texto exacto de recepción y matriz de aceptación para una etapa futura se registran en `specs/ORDER_MVP_DECISIONS.md`; recomendaciones no son aprobaciones de negocio.
 - **Gate técnico y red:** la API está apagada por defecto; requiere bandera explícita, `environment=test`, Mongo URI plana local, DB terminada `_test` y peer HTTP loopback. El script de integración usa Uvicorn en `127.0.0.1`, verifica sus sockets y solo borra IDs propios después de superar las comprobaciones. Esto no sustituye controles de red si se añade proxy/reenvío.
 - **Veredicto:** 7C.1 solo habilita pruebas sintéticas aisladas; no habilita pedidos comerciales ni producción. Decisiones P0/P1, verificación de correo y condiciones de lanzamiento permanecen pendientes.
+
+## Etapa 7C.2 — laboratorio frontend de solicitudes sintéticas (implementación; integración pendiente)
+- La página `/laboratorio/solicitudes` es una herramienta separada del carrito: fixtures TEST, formulario, historial/detalle, paginación e idempotencia por intento. No representa una compra ni habilita actividad comercial.
+- La autenticación TEST usa marcador y cookie separados. El launcher `npm run dev:test-lab` inicia exclusivamente Next en `127.0.0.1`; no valida Mongo efectivo ni inicia API/Mongo.
+- Suite frontend actual: 45 tests, lint, build y auditoría npm high sin vulnerabilidades. Suite backend: 106 tests, Ruff y pip check aprobados.
+- El runner opcional `backend/scripts/verify_order_requests.py` fue corregido para usar el marcador TEST, Origin loopback efímero y validar cookie TEST, `/me` de cada identidad y disponibilidad del fixture antes de la prueba.
+- Preflight vigente: `.env` efectivo conserva development y `pin_cakes_catalog_demo`; el puerto Mongo 27017 pertenece al servicio Windows `MongoDB`, pero ruta ejecutable/configuración no identificables en la inspección disponible. No se confirmó alias ni DB aislada `_test`. Por seguridad no se inició conexión/escritura Mongo ni servidores de aplicación.
+- Validación HTTP/Mongo, E2E navegador, A↔B visual, responsive y accesibilidad quedan pendientes hasta confirmar un target local aislado `_test` y compartir navegador. Mantener el checkpoint **PARCIAL**; no publicar/commit hasta completar revisión y autorización aplicables.

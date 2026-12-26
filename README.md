@@ -39,7 +39,7 @@ AGENTS.md       instrucciones generales para agentes
 6A–6D.3. Registro, sesión, frontend de autenticación y perfil privado CUSTOMER — **implementados; validación de aislamiento API/Mongo de 6D.3 publicada**. La matriz UI A↔B y otras limitaciones están registradas en `memory-bank/PROGRESS.md`.
 7A. Diseño funcional y arquitectura de solicitudes de pedido — **documentado; no implementado**.
 7B. MVP y contrato técnico de solicitudes — **documentación cerrada; no implementado**. Véanse [`specs/ORDER_SPEC.md`](specs/ORDER_SPEC.md), [`specs/ORDER_MVP_DECISIONS.md`](specs/ORDER_MVP_DECISIONS.md) y [`specs/FRONTEND_SPEC.md`](specs/FRONTEND_SPEC.md). Las rutas son conceptuales, no existentes. Gates P0/P1 siguen pendientes; catálogo demo no se usa para pedidos reales.
-7C. Implementación de solicitudes — **no iniciada ni autorizada**; requiere nueva autorización de etapa y decisiones aplicables. Imágenes permanecen diferidas.
+7C. Solicitudes — **7C.1/7C.1.1 implementadas y publicadas; interfaz de laboratorio 7C.2 en validación parcial**. La UI usa únicamente sesiones TEST y solicitudes sintéticas; no habilita el carrito ni flujos comerciales. No se ha completado E2E con FastAPI/Mongo para esta continuación. Imágenes permanecen diferidas.
 8. Paneles de cliente, empleado y administrador.
 9. Integración integral.
 10. Auditoría y entrega.

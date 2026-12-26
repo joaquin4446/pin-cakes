@@ -9,7 +9,7 @@ async def list_categories(database: AsyncDatabase) -> list[dict[str, Any]]:
         {"is_active": True, "is_demo": True}
     ).sort("name", 1)
     documents = await cursor.to_list(length=100)
-    return [_serialize(document) for document in documents]
+    return [_serialize_category(document) for document in documents]
 
 
 async def list_products(
@@ -35,15 +35,31 @@ async def get_product_by_slug(database: AsyncDatabase, slug: str) -> dict[str, A
 
 
 def _serialize(document: dict[str, Any]) -> dict[str, Any]:
-    """Map BSON document fields explicitly to the public API schema."""
+    """Map only public catalog fields; internal fixture markers never leave the API."""
     return {
         "id": str(document["_id"]),
         "slug": document["slug"],
         "name": document["name"],
+        "description": document["description"],
+        "category_id": str(document["category_id"])
+        if isinstance(document["category_id"], ObjectId)
+        else document["category_id"],
+        "price_amount": document.get("price_amount"),
+        "currency": document.get("currency"),
+        "availability": document["availability"],
+        "created_at": document["created_at"],
+        "popularity_score": document["popularity_score"],
+        "image": None,
         "is_demo": True,
-        **{
-            key: (str(value) if key == "category_id" and isinstance(value, ObjectId) else value)
-            for key, value in document.items()
-            if key not in {"_id", "id", "is_demo"}
-        },
+    }
+
+
+def _serialize_category(document: dict[str, Any]) -> dict[str, Any]:
+    """Map only category fields allowed by the public catalog schema."""
+    return {
+        "id": str(document["_id"]),
+        "slug": document["slug"],
+        "name": document["name"],
+        "is_active": document["is_active"],
+        "is_demo": True,
     }

@@ -33,11 +33,28 @@ def require_test_order_api(request: Request) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
+def require_auth_session_mode(request: Request) -> bool:
+    """Select the isolated TEST cookie only for explicitly local TEST auth calls."""
+    settings = request.app.state.settings
+    is_test_session = request.headers.get("x-pincakes-test-session") == "true"
+    if is_test_session:
+        require_test_order_api(request)
+        return True
+    if settings.test_order_api_enabled:
+        # A TEST-targeted process must never issue regular application sessions.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    return False
+
+
 async def get_auth_context(
     request: Request,
     database: Annotated[AsyncDatabase, Depends(get_database)],
 ) -> dict[str, Any]:
-    token = request.cookies.get(request.app.state.settings.session_cookie_name)
+    settings = request.app.state.settings
+    is_order_request = request.url.path.startswith("/api/orders")
+    test_session = True if is_order_request else require_auth_session_mode(request)
+    cookie_name = settings.test_session_cookie_name if test_session else settings.session_cookie_name
+    token = request.cookies.get(cookie_name)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     try:
@@ -92,6 +109,9 @@ def require_csrf(context: dict[str, Any], supplied_token: str | None) -> None:
 
 def require_trusted_origin(request: Request) -> None:
     origin = request.headers.get("origin")
-    trusted = {str(value).rstrip("/") for value in request.app.state.settings.cors_origins}
+    settings = request.app.state.settings
+    is_test_request = request.url.path.startswith("/api/orders") or request.headers.get("x-pincakes-test-session") == "true"
+    origins = settings.test_order_allowed_origins if is_test_request else settings.cors_origins
+    trusted = {str(value).rstrip("/") for value in origins}
     if not origin or origin.rstrip("/") not in trusted:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Untrusted request origin")

@@ -33,13 +33,24 @@ class Settings(BaseSettings):
     mongodb_timeout_ms: int = Field(default=2000, ge=100, le=30000)
     session_lifetime_minutes: int = Field(default=60, ge=5, le=1440)
     session_cookie_name: str = "pin_cakes_session"
+    test_session_cookie_name: str = "pin_cakes_test_session"
+    test_session_cookie_secure: bool = False
     session_cookie_secure: bool | None = None
+    test_order_allowed_origins: list[HttpUrl] = Field(
+        default_factory=lambda: [HttpUrl("http://localhost:3000")]
+    )
     cors_origins: list[HttpUrl] = Field(
         default_factory=lambda: [HttpUrl("http://localhost:3000")]
     )
 
     @model_validator(mode="after")
     def production_cookie_must_be_secure(self) -> "Settings":
+        if self.test_session_cookie_name == self.session_cookie_name:
+            raise ValueError("TEST and regular session cookies must have different names")
+        if self.test_order_api_enabled and self.environment != "test":
+            raise ValueError("TEST session cookies are only allowed in test environment")
+        if self.test_order_api_enabled and self.test_session_cookie_secure:
+            raise ValueError("local HTTP TEST sessions must not use Secure cookie")
         if self.environment == "production" and self.session_cookie_secure is False:
             raise ValueError("session cookies must use Secure in production")
         if self.test_order_api_enabled:
@@ -76,6 +87,18 @@ def validate_test_order_configuration(settings: Settings) -> None:
     uri = settings.resolved_mongodb_uri.get_secret_value()
     if not _LOCAL_TEST_MONGODB_URI.fullmatch(uri):
         raise ValueError("test order API requires a plain local MongoDB URI")
+    if not settings.test_order_allowed_origins or any(
+        not _is_local_http_origin(str(origin)) for origin in settings.test_order_allowed_origins
+    ):
+        raise ValueError("test order API requires explicit local HTTP origins")
+
+
+def _is_local_http_origin(value: str) -> bool:
+    try:
+        url = HttpUrl(value)
+    except ValueError:
+        return False
+    return url.scheme == "http" and url.host.lower() in {"localhost", "127.0.0.1", "::1"}
 
 
 @lru_cache

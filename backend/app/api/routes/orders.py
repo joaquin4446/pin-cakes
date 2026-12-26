@@ -25,7 +25,7 @@ from app.repositories.orders import (
     request_fingerprint,
     serialize_order,
 )
-from app.schemas.orders import OrderCreate, OrderList, OrderResponse
+from app.schemas.orders import OrderCreate, OrderList, OrderResponse, TestOrderFixtureList
 
 router = APIRouter(
     prefix="/orders",
@@ -150,6 +150,37 @@ async def get_order_requests(
         return {"items": [serialize_order(document) for document in documents], "limit": limit, "next_cursor": next_cursor}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid pagination cursor") from exc
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _unavailable() from exc
+
+
+@router.get("/fixtures", response_model=TestOrderFixtureList)
+async def get_test_order_fixtures(
+    _customer: CustomerDep,
+    database: DatabaseDep,
+) -> dict[str, Any]:
+    """Return eligible fixture choices without exposing internal flags or prices."""
+    try:
+        documents = await database["products"].find(
+            {
+                "is_demo": True,
+                "order_test_fixture": True,
+                "availability": {"$in": ["available", "quote_required"]},
+            }
+        ).sort("name", 1).to_list(length=100)
+        fixtures: list[dict[str, str]] = []
+        for product in documents:
+            if not product.get("name") or not product.get("slug"):
+                continue
+            category = await database["categories"].find_one(
+                {"_id": product.get("category_id"), "is_demo": True, "is_active": True},
+                {"_id": 1},
+            )
+            if category is not None:
+                fixtures.append(
+                    {"id": str(product["_id"]), "slug": product["slug"], "name": product["name"]}
+                )
+        return {"items": fixtures}
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _unavailable() from exc
 

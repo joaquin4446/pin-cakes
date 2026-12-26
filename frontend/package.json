@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --webpack",
+    "dev:test-lab": "node scripts/run-test-laboratory.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test"
+    "test": "node --test src/lib/*.test.js"
   },
   "dependencies": {
     "next": "16.5.3",

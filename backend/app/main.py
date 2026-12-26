@@ -84,13 +84,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=[str(origin).rstrip("/") for origin in resolved_settings.cors_origins],
+        allow_origins=list({
+            str(origin).rstrip("/")
+            for origin in [
+                *resolved_settings.cors_origins,
+                *(resolved_settings.test_order_allowed_origins if _order_api_authorized(resolved_settings) else []),
+            ]
+        }),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=[
             "Accept",
             "Content-Type",
             "X-CSRF-Token",
+            *( ["X-PinCakes-Test-Session"] if _order_api_authorized(resolved_settings) else [] ),
             *(["Idempotency-Key"] if _order_api_authorized(resolved_settings) else []),
         ],
     )

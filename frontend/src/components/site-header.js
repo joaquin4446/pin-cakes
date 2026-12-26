@@ -4,6 +4,9 @@ import { navigationLinks } from "./navigation";
 import CartLink from "@/components/cart-link";
 import AuthNavigation from "@/components/auth-navigation";
 
+const TEST_LABORATORY = process.env.NODE_ENV === "development" &&
+  process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true";
+
 export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-20 border-b border-brand-ink/10 bg-brand-cream/95 backdrop-blur-md">
@@ -14,7 +17,7 @@ export default function SiteHeader() {
         <Link
           aria-label="Pin Cakes — ir al inicio"
           className="flex shrink-0 items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-          href="/#inicio"
+          href={TEST_LABORATORY ? "/laboratorio/solicitudes" : "/#inicio"}
         >
           <Image
             alt=""
@@ -31,15 +34,16 @@ export default function SiteHeader() {
 
         <nav aria-label="Navegación principal" className="hidden md:block">
           <ul className="flex items-center gap-5 lg:gap-7">
-            {navigationLinks.map(({ href, label }) => (
+            {!TEST_LABORATORY && navigationLinks.map(({ href, label }) => (
               <li key={href}>
                 <a className="nav-link" href={href}>
                   {label}
                 </a>
               </li>
             ))}
-            <li><CartLink /></li>
-            <AuthNavigation />
+            {!TEST_LABORATORY && <li><CartLink />
+            </li>}
+            {!TEST_LABORATORY && <AuthNavigation />}
           </ul>
         </nav>
 
@@ -62,15 +66,15 @@ export default function SiteHeader() {
             className="absolute right-0 top-14 hidden w-64 rounded-3xl border border-brand-ink/10 bg-white p-3 shadow-[0_20px_50px_rgba(109,64,81,0.15)] group-open:block"
           >
             <ul className="grid gap-1">
-              {navigationLinks.map(({ href, label }) => (
+              {!TEST_LABORATORY && navigationLinks.map(({ href, label }) => (
                 <li key={href}>
                   <a className="mobile-nav-link" href={href}>
                     {label}
                   </a>
                 </li>
               ))}
-              <li><CartLink mobile /></li>
-              <AuthNavigation mobile />
+              {!TEST_LABORATORY && <li><CartLink mobile /></li>}
+              {!TEST_LABORATORY && <AuthNavigation mobile />}
             </ul>
           </nav>
         </details>

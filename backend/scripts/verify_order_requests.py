@@ -96,7 +96,11 @@ async def run() -> int:
     email_b = f"order-test-b-{run_id}@example.com"
     password_a, password_b = password(), password()
     origin = "http://127.0.0.1:8765"
-    test_settings = settings.model_copy(update={"cors_origins": [origin]})
+    # The ephemeral HTTP port is intentionally chosen at runtime. Keep both
+    # TEST and ordinary CORS allowlists aligned with the exact synthetic Origin.
+    test_settings = settings.model_copy(
+        update={"cors_origins": [origin], "test_order_allowed_origins": [origin]}
+    )
     uri = settings.resolved_mongodb_uri.get_secret_value()
     client = AsyncMongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=2000)
     independent = AsyncMongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=2000)
@@ -134,9 +138,13 @@ async def run() -> int:
         if not listeners or any(not ip_address(address).is_loopback for address in listeners):
             raise AssertionError("Integration server is not bound exclusively to loopback")
         base_url = f"http://127.0.0.1:{port}"
+        test_headers = {
+            "Origin": origin,
+            "X-PinCakes-Test-Session": "true",
+        }
         async with (
-            httpx.AsyncClient(base_url=base_url, headers={"Origin": origin}) as session_a,
-            httpx.AsyncClient(base_url=base_url, headers={"Origin": origin}) as session_b,
+            httpx.AsyncClient(base_url=base_url, headers=test_headers) as session_a,
+            httpx.AsyncClient(base_url=base_url, headers=test_headers) as session_b,
         ):
             for session, email, pw, label in (
                 (session_a, email_a, password_a, "A"),
@@ -153,10 +161,25 @@ async def run() -> int:
                     },
                 )
                 await expect(response, 201, f"register {label}")
+                if "pin_cakes_test_session=" in response.headers.get("set-cookie", ""):
+                    raise AssertionError("Registration unexpectedly set a TEST session cookie")
             login_a = await session_a.post("/api/auth/login", json={"email": email_a, "password": password_a})
             login_b = await session_b.post("/api/auth/login", json={"email": email_b, "password": password_b})
             await expect(login_a, 200, "login A")
             await expect(login_b, 200, "login B")
+            for login, session, label in (
+                (login_a, session_a, "A"),
+                (login_b, session_b, "B"),
+            ):
+                set_cookie = login.headers.get("set-cookie", "")
+                if "pin_cakes_test_session=" not in set_cookie:
+                    raise AssertionError(f"Login {label} did not set the TEST-only session cookie")
+                if "pin_cakes_session=" in set_cookie:
+                    raise AssertionError(f"Login {label} set a regular session cookie")
+                current = await session.get("/api/auth/me")
+                await expect(current, 200, f"TEST session /me {label}")
+                if current.json().get("email") != (email_a if label == "A" else email_b):
+                    raise AssertionError(f"TEST session /me returned the wrong owner for {label}")
             csrf_a = login_a.json()["csrf_token"]
             users = await database["users"].find({"email": {"$in": [email_a, email_b]}}).to_list(3)
             if len(users) != 2 or any(item.get("role") != "CUSTOMER" for item in users):
@@ -181,6 +204,10 @@ async def run() -> int:
                     "description": "Synthetic integration fixture only.",
                 }
             )
+            fixtures = await session_a.get("/api/orders/fixtures")
+            await expect(fixtures, 200, "list synthetic fixtures")
+            if not any(item.get("id") == str(product_id) for item in fixtures.json()["items"]):
+                raise AssertionError("Synthetic fixture is missing from the TEST fixture API")
 
             body = {"items": [{"product_id": str(product_id), "quantity": 2, "customization": {"special_instructions": "synthetic"}}]}
             headers = {"X-CSRF-Token": csrf_a, "Idempotency-Key": f"run-{run_id}-same-key"}

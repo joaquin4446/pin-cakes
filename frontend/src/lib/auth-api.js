@@ -1,4 +1,5 @@
 const DEFAULT_AUTH_API_BASE_URL = "http://localhost:8000";
+const TEST_AUTH_API_BASE_URL = "http://127.0.0.1:8001";
 
 export class AuthApiError extends Error {
   constructor(message, { status = null, retryAfter = null, fieldErrors = {} } = {}) {
@@ -10,9 +11,28 @@ export class AuthApiError extends Error {
   }
 }
 
-function getAuthApiBaseUrl() {
-  const configuredUrl =
-    process.env.NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL || DEFAULT_AUTH_API_BASE_URL;
+function getAuthApiBaseUrl(path) {
+  const testSession = process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true" &&
+    (path === "/api/auth/me" || path === "/api/auth/logout");
+  const testAuthWrite = process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true" &&
+    ["/api/auth/login", "/api/auth/register"].includes(path);
+  const configuredUrl = testSession
+    ? process.env.NEXT_PUBLIC_PINCAKES_TEST_AUTH_API_BASE_URL || TEST_AUTH_API_BASE_URL
+    : testAuthWrite
+      ? process.env.NEXT_PUBLIC_PINCAKES_TEST_AUTH_API_BASE_URL || TEST_AUTH_API_BASE_URL
+      : process.env.NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL || DEFAULT_AUTH_API_BASE_URL;
+  if (testSession || testAuthWrite) {
+    try {
+      const parsed = new URL(configuredUrl);
+      if (parsed.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname.toLowerCase())) {
+        throw new Error("Test API must be local HTTP.");
+      }
+    } catch {
+      throw new AuthApiError("La configuración de sesión TEST no es local.");
+    }
+  }
   return configuredUrl.replace(/\/+$/, "");
 }
 
@@ -20,10 +40,16 @@ async function request(path, { method = "GET", body, csrfToken } = {}) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  if (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true" && ["/api/auth/login", "/api/auth/register"].includes(path)) {
+    headers["X-PinCakes-Test-Session"] = "true";
+  }
+  if (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true" && (path === "/api/auth/me" || path === "/api/auth/logout")) {
+    headers["X-PinCakes-Test-Session"] = "true";
+  }
 
   let response;
   try {
-    response = await fetch(`${getAuthApiBaseUrl()}${path}`, {
+    response = await fetch(`${getAuthApiBaseUrl(path)}${path}`, {
       method,
       headers,
       credentials: "include",
@@ -106,9 +132,7 @@ export async function registerCustomer(customer) {
 }
 
 export async function loginCustomer(credentials) {
-  return readIdentity(
-    await request("/api/auth/login", { method: "POST", body: credentials }),
-  );
+  return readIdentity(await request("/api/auth/login", { method: "POST", body: credentials }));
 }
 
 export async function getCurrentUser() {

@@ -7,6 +7,9 @@ import { useAuth } from "@/context/auth-context";
 import { AuthApiError, registerCustomer } from "@/lib/auth-api";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 
+const TEST_LABORATORY = process.env.NODE_ENV === "development" &&
+  process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION === "true";
+
 const initialValues = { first_name: "", last_name: "", email: "", password: "", confirm_password: "" };
 
 export default function AuthForm({ mode }) {
@@ -50,11 +53,11 @@ export default function AuthForm({ mode }) {
           password: values.password,
           confirm_password: values.confirm_password,
         });
-        router.replace("/iniciar-sesion?registro=ok");
+        router.replace(TEST_LABORATORY ? "/iniciar-sesion?registro=ok&test=true" : "/iniciar-sesion?registro=ok");
         return;
       }
       await login({ email, password: values.password });
-      router.replace("/mi-cuenta");
+      router.replace(TEST_LABORATORY ? "/laboratorio/solicitudes" : "/mi-cuenta");
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 422 && error.fieldErrors) {
         setErrors({ ...error.fieldErrors, form: getAuthErrorMessage(error, mode) });
@@ -122,11 +125,11 @@ export default function AuthForm({ mode }) {
       <button className="button-primary w-full disabled:cursor-wait disabled:opacity-60" disabled={submitting} type="submit">
         {submitting ? "Enviando…" : isRegister ? "Crear cuenta" : "Iniciar sesión"}
       </button>
-      {isRegister ? (
+      {!TEST_LABORATORY && (isRegister ? (
         <p className="text-center text-sm text-brand-ink/80">¿Ya tienes cuenta? <Link className="font-semibold text-link" href="/iniciar-sesion">Inicia sesión</Link></p>
       ) : (
         <p className="text-center text-sm text-brand-ink/80">¿Aún no tienes cuenta? <Link className="font-semibold text-link" href="/registro">Regístrate</Link></p>
-      )}
+      ))}
       <p className="text-xs leading-5 text-brand-ink/70">Usa una contraseña segura que no compartas con otras personas.</p>
     </form>
   );

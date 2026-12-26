@@ -45,6 +45,40 @@ test("autentica con cookie incluida y separa token CSRF de la identidad", async 
   });
 });
 
+test("el marcador de cookie TEST solo se agrega en desarrollo y se envía en /auth", async () => {
+  const original = process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION;
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION = "true";
+  process.env.NODE_ENV = "development";
+  try {
+    await withMockedFetch(async (_url, options) => {
+      assert.equal(options.headers["X-PinCakes-Test-Session"], "true");
+      assert.equal(String(_url), "http://127.0.0.1:8001/api/auth/me");
+      return Response.json(identity);
+    }, async () => { await getCurrentUser(); });
+    await withMockedFetch(async (_url, options) => {
+      assert.equal(options.headers["X-PinCakes-Test-Session"], "true");
+      assert.equal(String(_url), "http://127.0.0.1:8001/api/auth/login");
+      return Response.json(identity);
+    }, async () => { await loginCustomer({ email: identity.email, password: "Contraseña-larga" }); });
+    await withMockedFetch(async (_url, options) => {
+      assert.equal(options.headers["X-PinCakes-Test-Session"], "true");
+      assert.equal(String(_url), "http://127.0.0.1:8001/api/auth/logout");
+      return new Response(null, { status: 204 });
+    }, async () => { await logoutCustomer(identity.csrf_token); });
+    await withMockedFetch(async (_url, options) => {
+      assert.equal(options.headers["X-PinCakes-Test-Session"], "true");
+      assert.equal(String(_url), "http://127.0.0.1:8001/api/auth/register");
+      return Response.json({});
+    }, async () => { await registerCustomer({}); });
+  } finally {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION;
+    else process.env.NEXT_PUBLIC_PINCAKES_TEST_SESSION = original;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
 test("registro publica solo los campos esperados sin incluir credenciales en URL", async () => {
   const payload = { first_name: "Luz", last_name: "Ejemplo", email: "luz@example.test", password: "Contraseña-larga", confirm_password: "Contraseña-larga" };
   await withMockedFetch(async (url, options) => {

@@ -71,3 +71,17 @@ class OrderList(BaseModel):
     items: list[OrderResponse]
     limit: int
     next_cursor: str | None = None
+
+
+class TestOrderFixture(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    slug: str
+    name: str
+
+
+class TestOrderFixtureList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[TestOrderFixture]

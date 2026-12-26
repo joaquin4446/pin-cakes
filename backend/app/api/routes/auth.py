@@ -6,7 +6,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
-from app.api.dependencies import AuthContextDep, get_database, require_csrf, require_trusted_origin
+from app.api.dependencies import (
+    AuthContextDep,
+    get_database,
+    require_auth_session_mode,
+    require_csrf,
+    require_trusted_origin,
+)
 from app.core.passwords import DUMMY_PASSWORD_HASH, hash_password, verify_password
 from app.repositories.sessions import (
     MAX_FAILURES,
@@ -34,7 +40,12 @@ DatabaseDep = Annotated[AsyncDatabase, Depends(get_database)]
         503: {"description": "Registration service is temporarily unavailable."},
     },
 )
-async def register_customer(payload: CustomerRegistration, database: DatabaseDep) -> dict:
+async def register_customer(
+    payload: CustomerRegistration, request: Request, database: DatabaseDep
+) -> dict:
+    test_cookie = require_auth_session_mode(request)
+    if test_cookie:
+        require_trusted_origin(request)
     password_hash = await asyncio.to_thread(hash_password, payload.password)
     try:
         customer = await create_customer(
@@ -85,13 +96,13 @@ def _client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _set_session_cookie(response: Response, settings, token: str) -> None:
+def _set_session_cookie(response: Response, settings, token: str, *, test_cookie: bool) -> None:
     response.set_cookie(
-        key=settings.session_cookie_name,
+        key=settings.test_session_cookie_name if test_cookie else settings.session_cookie_name,
         value=token,
         max_age=settings.session_lifetime_minutes * 60,
         httponly=True,
-        secure=settings.resolved_session_cookie_secure,
+        secure=settings.test_session_cookie_secure if test_cookie else settings.resolved_session_cookie_secure,
         samesite="lax",
         path="/api",
     )
@@ -109,6 +120,7 @@ async def login(
     response: Response,
     database: DatabaseDep,
 ) -> dict:
+    test_cookie = require_auth_session_mode(request)
     require_trusted_origin(request)
     settings = request.app.state.settings
     client_address = _client_address(request)
@@ -161,7 +173,7 @@ async def login(
             headers={"Retry-After": "5"},
         ) from exc
 
-    _set_session_cookie(response, settings, token)
+    _set_session_cookie(response, settings, token, test_cookie=test_cookie)
     return _public_identity(user, csrf_token)
 
 
@@ -189,10 +201,11 @@ async def logout(
             headers={"Retry-After": "5"},
         ) from exc
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    test_cookie = request.url.path.startswith("/api/orders") or request.headers.get("x-pincakes-test-session") == "true"
     response.delete_cookie(
-        key=settings.session_cookie_name,
+        key=settings.test_session_cookie_name if test_cookie else settings.session_cookie_name,
         path="/api",
-        secure=settings.resolved_session_cookie_secure,
+        secure=settings.test_session_cookie_secure if test_cookie else settings.resolved_session_cookie_secure,
         httponly=True,
         samesite="lax",
     )
