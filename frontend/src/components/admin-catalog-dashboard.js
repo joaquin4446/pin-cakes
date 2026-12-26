@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/auth-context";
-import { AdminCatalogApiError, createAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "@/lib/admin-catalog-api";
+import { AdminCatalogApiError, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 
 const PAGE_SIZE = 20;
@@ -32,8 +32,30 @@ export default function AdminCatalogDashboard() {
   const [draftError, setDraftError] = useState(null);
   const [categoriesState, setCategoriesState] = useState({ status: "loading", items: [], error: null });
   const [categoriesRetry, setCategoriesRetry] = useState(0);
+  const [deletingDraftId, setDeletingDraftId] = useState(null);
+  const [deletingDraftOwnerId, setDeletingDraftOwnerId] = useState(null);
+  const [deleteSubmittingState, setDeleteSubmittingState] = useState({ ownerId: null, active: false });
+  const [deleteErrorState, setDeleteErrorState] = useState({ ownerId: null, error: null });
+  const [deleteSuccessState, setDeleteSuccessState] = useState({ ownerId: null, message: "" });
+  const deleteInFlight = useRef(null);
+  const deleteOwnerId = useRef(null);
+  const deleteDialogRef = useRef(null);
+  const deleteTriggerRef = useRef(null);
+  const accountEpoch = useRef({ userId: null, value: 0 });
   const access = getAdminCatalogAccess(status, user);
   const isAdmin = access === "allowed";
+  const activeDeletingDraftId = deletingDraftOwnerId === userId ? deletingDraftId : null;
+  const deleteSubmitting = deleteSubmittingState.ownerId === userId && deleteSubmittingState.active;
+  const deleteError = deleteErrorState.ownerId === userId ? deleteErrorState.error : null;
+  const deleteSuccess = deleteSuccessState.ownerId === userId ? deleteSuccessState.message : "";
+
+  useLayoutEffect(() => {
+    if (accountEpoch.current.userId === (userId || null)) return;
+    accountEpoch.current = { userId: userId || null, value: accountEpoch.current.value + 1 };
+    deleteInFlight.current = null;
+    deleteOwnerId.current = userId || null;
+    deleteTriggerRef.current = null;
+  }, [userId]);
 
   useEffect(() => {
     if (status !== "authenticated" || sessionError || !userId || !isAdmin || resource === "drafts") return undefined;
@@ -96,6 +118,35 @@ export default function AdminCatalogDashboard() {
     setCategoriesState({ status: "loading", items: [], error: null, ownerId: userId, retry: nextRetry });
     setCategoriesRetry(nextRetry);
   }, [categoriesRetry, userId]);
+
+  useEffect(() => {
+    if (!activeDeletingDraftId) {
+      deleteTriggerRef.current?.focus();
+      deleteTriggerRef.current = null;
+      return undefined;
+    }
+    deleteDialogRef.current?.focus();
+    const keepFocusInside = (event) => {
+      if (event.key === "Escape" && !deleteSubmitting) {
+        event.preventDefault();
+        setDeletingDraftOwnerId(null);
+      } else if (event.key === "Tab") {
+        const buttons = deleteDialogRef.current?.querySelectorAll("button:not([disabled])");
+        if (!buttons?.length) return;
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", keepFocusInside);
+    return () => document.removeEventListener("keydown", keepFocusInside);
+  }, [deleteSubmitting, activeDeletingDraftId]);
 
   if (status === "loading" || (status === "authenticated" && sessionError)) {
     return (
@@ -202,6 +253,44 @@ export default function AdminCatalogDashboard() {
     }
   }
 
+  async function confirmDraftDeletion() {
+    if (!activeDeletingDraftId || deleteInFlight.current || !userId || userId !== deleteOwnerId.current) return;
+    const targetId = activeDeletingDraftId;
+    const ownerId = userId;
+    const ownerEpoch = accountEpoch.current.value;
+    const currentDraft = drafts?.items.find((draft) => draft.id === targetId);
+    if (!currentDraft) return;
+    const operation = { ownerId, ownerEpoch, id: Symbol("delete-draft") };
+    deleteInFlight.current = operation;
+    setDeleteSubmittingState({ ownerId, active: true });
+    setDeleteErrorState({ ownerId, error: null });
+    setDeleteSuccessState({ ownerId, message: "" });
+    try {
+      await deleteAdminProductDraft(targetId, csrfToken);
+      if (deleteOwnerId.current !== ownerId || accountEpoch.current.value !== ownerEpoch) return;
+      setDeletingDraftId(null);
+      setDeletingDraftOwnerId(null);
+      setDraftState((current) => {
+        if (current.ownerId !== ownerId || current.status !== "success" || !current.data) return current;
+        return {
+          ...current,
+          data: {
+            ...current.data,
+            items: current.data.items.filter((draft) => draft.id !== targetId),
+            total: Math.max(0, current.data.total - 1),
+          },
+        };
+      });
+      setDeleteSuccessState({ ownerId, message: "Borrador eliminado." });
+    } catch (error) {
+      if (deleteOwnerId.current !== ownerId || accountEpoch.current.value !== ownerEpoch) return;
+      setDeleteErrorState({ ownerId, error: error instanceof AdminCatalogApiError ? getAdminCatalogErrorMessage(error) : "No fue posible eliminar el borrador. Sigue visible en la lista." });
+    } finally {
+      if (deleteInFlight.current === operation) deleteInFlight.current = null;
+      if (deleteOwnerId.current === ownerId && accountEpoch.current.value === ownerEpoch) setDeleteSubmittingState({ ownerId, active: false });
+    }
+  }
+
   return (
     <main className="page-shell min-h-[65vh] py-10 sm:py-14" id="contenido">
       <header className="mb-7">
@@ -223,6 +312,8 @@ export default function AdminCatalogDashboard() {
 
       {resource === "drafts" ? (
         <section aria-label="Borradores privados" aria-live="polite" aria-busy={draftsStatus === "loading"}>
+          {deleteSuccess && <p className="mb-4 text-sm text-emerald-900" role="status">{deleteSuccess}</p>}
+          {deleteError && <p className="mb-4 text-sm text-rose-900" role="alert">{deleteError}</p>}
           <form className="mb-8 grid gap-4 rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" onSubmit={submitDraft}>
             <h2 className="font-serif text-2xl font-semibold text-brand-ink">{editingDraftId ? "Editar borrador privado" : "Crear borrador privado"}</h2>
             <label className="grid gap-1 text-sm font-semibold">Nombre
@@ -252,8 +343,18 @@ export default function AdminCatalogDashboard() {
           {draftsStatus === "error" && <div className="rounded-2xl border border-rose-900/15 bg-rose-50 p-5" role="alert"><p>{getAdminCatalogErrorMessage(draftsMatch ? draftState.error : null)}</p><button className="mt-3 underline" onClick={retryDrafts} type="button">Reintentar</button></div>}
           {draftsStatus === "success" && drafts && (drafts.items.length === 0 ? <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">Todavía no hay borradores privados.</p> : <>
             <p className="mb-4 font-semibold">{drafts.total} borradores privados (máximo 100 mostrados)</p>
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{drafts.items.map((draft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={draft.id}><h3 className="font-serif text-xl font-semibold">{draft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{draft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">{draft.category_id ? `Categoría: ${activeCategories.find((category) => category.id === draft.category_id)?.name || "No disponible"}` : "Sin categoría"} · Borrador · No publicado</p><button className="mt-4 min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50" type="button" disabled={draftSubmitting} onClick={() => beginDraftEdit(draft)}>Editar</button></li>)}</ul>
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{drafts.items.map((draft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={draft.id}><h3 className="font-serif text-xl font-semibold">{draft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{draft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">{draft.category_id ? `Categoría: ${activeCategories.find((category) => category.id === draft.category_id)?.name || "No disponible"}` : "Sin categoría"} · Borrador · No publicado</p><div className="mt-4 flex flex-wrap gap-2"><button className="min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50" type="button" disabled={draftSubmitting || deleteSubmitting} onClick={() => beginDraftEdit(draft)}>Editar</button><button className="min-h-10 rounded-full border border-rose-900/30 px-4 font-semibold text-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900 disabled:opacity-50" type="button" disabled={draftSubmitting || deleteSubmitting} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeletingDraftOwnerId(userId); setDeletingDraftId(draft.id); setDeleteErrorState({ ownerId: userId, error: null }); setDeleteSuccessState({ ownerId: userId, message: "" }); }}>Eliminar</button></div></li>)}</ul>
           </>)}
+          {activeDeletingDraftId && drafts?.items.some((draft) => draft.id === activeDeletingDraftId) && (
+            <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleteSubmitting) setDeletingDraftOwnerId(null); }}>
+              <section aria-labelledby="delete-draft-title" aria-describedby="delete-draft-description" aria-modal="true" className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl focus:outline-none" ref={deleteDialogRef} role="alertdialog" tabIndex={-1}>
+                <h2 className="font-serif text-2xl font-semibold text-brand-ink" id="delete-draft-title">Eliminar borrador privado</h2>
+                <p className="mt-3" id="delete-draft-description">¿Confirmas que deseas eliminar «{drafts.items.find((draft) => draft.id === activeDeletingDraftId)?.name}»? Esta acción no se puede deshacer.</p>
+                {deleteError && <div className="mt-4 text-sm text-rose-900" role="alert"><p>{deleteError}</p><p className="mt-1">El borrador permanece visible; puedes volver a intentarlo.</p></div>}
+                <div className="mt-6 flex flex-wrap justify-end gap-3"><button className="min-h-11 rounded-full border border-brand-ink/20 px-5 font-semibold" disabled={deleteSubmitting} onClick={() => setDeletingDraftOwnerId(null)} type="button">Cancelar</button><button className="min-h-11 rounded-full bg-rose-800 px-5 font-semibold text-white disabled:opacity-50" disabled={deleteSubmitting} onClick={confirmDraftDeletion} type="button">{deleteSubmitting ? "Eliminando…" : deleteError ? "Reintentar eliminación" : "Confirmar eliminación"}</button></div>
+              </section>
+            </div>
+          )}
         </section>
       ) : (
 

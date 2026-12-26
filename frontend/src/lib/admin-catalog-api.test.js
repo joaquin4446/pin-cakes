@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -162,6 +162,31 @@ test("actualiza un borrador con PATCH, cookie, CSRF, no-store y payload estricto
   await assert.rejects(updateAdminProductDraft(draft.id, { status: "published" }, "csrf"), TypeError);
 });
 
+test("elimina borrador con DELETE y solo acepta HTTP 204", async () => {
+  let call;
+  const id = "65abcdef0123456789abcdef";
+  await withMockedFetch(async (url, options) => {
+    call = { url: String(url), options };
+    return new Response(null, { status: 204 });
+  }, async () => {
+    assert.equal(await deleteAdminProductDraft(id, "csrf-delete"), undefined);
+  });
+  assert.equal(call.url, `http://localhost:8000/api/admin/catalog/drafts/${id}`);
+  assert.equal(call.options.method, "DELETE");
+  assert.equal(call.options.credentials, "include");
+  assert.equal(call.options.cache, "no-store");
+  assert.equal(call.options.headers["X-CSRF-Token"], "csrf-delete");
+
+  for (const [status, kind] of [[401, "unauthorized"], [403, "forbidden"], [404, "http"], [503, "unavailable"]]) {
+    await withMockedFetch(async () => new Response(null, { status }), async () => {
+      await assert.rejects(deleteAdminProductDraft(id, "csrf"), (error) => error instanceof AdminCatalogApiError && error.status === status && error.kind === kind);
+    });
+  }
+  await withMockedFetch(async () => new Response(null, { status: 200 }), async () => {
+    await assert.rejects(deleteAdminProductDraft(id, "csrf"), (error) => error.kind === "invalid-payload");
+  });
+});
+
 test("el dashboard vuelve a cargar borradores tras cambiar la pestaña y conserva el formulario en fallo", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
   assert.match(source, /resource !== "drafts"\) return undefined/);
@@ -175,6 +200,19 @@ test("el dashboard vuelve a cargar borradores tras cambiar la pestaña y conserv
   assert.match(source, /getAdminActiveCategories\(\{ signal: controller\.signal \}\)/);
   assert.doesNotMatch(source, /useEffect\(\(\) => \{[\s\S]{0,250}?setDraftState\(\{ status: "loading"/);
   assert.match(source, /catch \(error\) \{[\s\S]*?setDraftError/);
+});
+
+test("la confirmación de borrado no llama DELETE al cancelar y bloquea repetición", async () => {
+  const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
+  assert.match(source, /role="alertdialog"/);
+  assert.match(source, /¿Confirmas que deseas eliminar «\{drafts\.items\.find\(\(draft\) => draft\.id === activeDeletingDraftId\)\?\.name\}»/);
+  assert.match(source, /onClick=\{\(\) => setDeletingDraftOwnerId\(null\)\} type="button">Cancelar/);
+  assert.match(source, /if \(!activeDeletingDraftId \|\| deleteInFlight\.current \|\| !userId/);
+  assert.match(source, /setDeleteErrorState\(\{ ownerId, error: null \}\)/);
+  assert.match(source, /setDeleteSuccessState\(\{ ownerId, message: "Borrador eliminado\." \}\)/);
+  assert.match(source, /await deleteAdminProductDraft\(targetId, csrfToken\)/);
+  assert.match(source, /deleteOwnerId\.current !== ownerId \|\| accountEpoch\.current\.value !== ownerEpoch/);
+  assert.match(source, /deleteError \? "Reintentar eliminación" : "Confirmar eliminación"/);
 });
 
 test("el guard oculta dashboard para anónimo/no ADMIN y permite solo ADMIN", () => {

@@ -1,13 +1,20 @@
 # Progreso
 
-## Etapa 8A.4 — edición de borradores privados (implementación en rama)
-- Rama de trabajo `feature/admin-product-drafts-edit-8a4`, creada desde `main` actualizado con 8A.3 (`e3f52f26a10f401281b856b87e062381f788e9b3`). No se mergea esta etapa a `main` en este cierre.
+## Etapa 8A.4 — edición de borradores privados (completada e integrada en `main`)
+- Implementada en `feature/admin-product-drafts-edit-8a4`, integrada a `main` por fast-forward y publicada con push normal. Commit `e9e60f92af82f2f9c47f8b6d0e70686fe650c4bc` (`feat: support editing private admin product drafts`) es la base de la etapa 8A.5.
 - Backend añade `PATCH /api/admin/catalog/drafts/{draft_id}` con schema extra-forbid y allowlist exclusiva `name`, `description`, `category_id`. Exige ADMIN, gate de borradores seguro, peer loopback, Origin confiable y CSRF; limita categorías a demo activas. Solo `$set` sobre documento `status=draft` en `catalog_product_drafts`; preserva ID/`created_at`/status y actualiza `updated_at` UTC. No crea duplicados ni escribe `products`.
 - Frontend añade cliente PATCH con cookie, `no-store`, CSRF y validación de respuesta. Panel permite editar/precargar/cancelar/guardar, conserva contenido ante errores, bloquea controles durante envío, confirma «Borrador actualizado» y refresca la lista. El formulario compartido usa selector de nombres de categorías demo activas, descarga todas las páginas y permite reintento.
 - Validación final automatizada: backend `pytest -q` 139 passed, `ruff check app tests scripts` limpio y `pip check` sin dependencias rotas; frontend `npm test` 55 passed, `npm run lint` limpio y `npm run build` exitoso. Se añadieron tests para PATCH y lectura multipágina de categorías. Estas pruebas usan fakes/contratos, no una integración Mongo o sesión ADMIN real.
 - No se creó ni promovió ADMIN; no se hizo integración Mongo real ni validación manual con sesión ADMIN autorizada. La comprobación continúa pendiente y no se atribuye a las suites fake/UI source-based.
 - Fuera de alcance: borrado, publicación, productos reales, pagos, pedidos, administración de usuarios y repetición E2E 7C.2.
-- Cierre de etapa pendiente: revisar diff/secretos, crear `feat: support editing private admin product drafts`, publicar por push normal a `origin/feature/admin-product-drafts-edit-8a4`, confirmar SHA remoto y árbol limpio; detenerse sin iniciar otra etapa.
+- Cierre completado: SHA local/remoto confirmado; la rama feature se conserva como historial de la etapa.
+
+## Etapa 8A.5 — eliminación segura de borradores privados (implementada; publicación pendiente)
+- Rama `feature/admin-product-drafts-delete-8a5`, creada desde `main` después de integrar 8A.4 por fast-forward. Se añade `DELETE /api/admin/catalog/drafts/{draft_id}` protegido por ADMIN, gate local de borradores, Origin confiable y CSRF; el repositorio elimina con filtro conjunto de `_id` y `status="draft"`. La respuesta exitosa es 204 sin cuerpo; ID inválido 422, ausente/no-borrador 404 y fallos de persistencia 503 genérico. CORS admite DELETE para el preflight; otras rutas de productos no ganan handlers DELETE.
+- El dashboard ofrece diálogo de confirmación accesible con nombre, irreversibilidad, cancelar/reintentar, foco/teclado, bloqueo de doble envío y mensajes owner-scoped. Solo actualiza la lista tras 204; errores conservan el borrador. Las respuestas tardías asociadas a una cuenta previa se descartan.
+- Validación automatizada final observada: backend `pytest -q` 143 passed, Ruff limpio y `pip check` sin dependencias rotas; frontend `npm test` 57/57, `npm run lint` limpio y `npm run build` exitoso. Las pruebas backend usan dobles/contratos y el test de diálogo es source-based; no equivalen a integración Mongo ni recorrido manual.
+- No se hizo integración Mongo real ni comprobación manual de UI/HTTP con ADMIN autorizado. No se creó ni promovió cuenta ADMIN, y no se repitió E2E 7C.2.
+- Cierre pendiente: `git diff --check`, auditoría del diff/secretos, commit `feat: support deleting private admin product drafts` y push normal a `origin/feature/admin-product-drafts-delete-8a5`; verificar SHA y árbol limpio. No integrar 8A.5 a `main` en este cierre.
 
 ## Etapa 8A.3 — borradores privados de productos (implementación en rama)
 - Se agregan `GET/POST /api/admin/catalog/drafts` para ADMIN y persistencia aislada en `catalog_product_drafts`. El estado `draft` lo impone servidor; no hay operación que cree/publique en `products`. La categoría opcional se valida contra categoría demo activa y schemas/serializadores usan allowlist estricta.

@@ -17,6 +17,7 @@ from app.core.config import validate_admin_product_drafts_configuration
 from app.repositories.admin_product_drafts import (
     InvalidDraftCategoryError,
     create_product_draft,
+    delete_product_draft,
     list_product_drafts,
     serialize_product_draft,
     update_product_draft,
@@ -163,6 +164,28 @@ async def patch_product_draft(
     if draft is None:
         raise HTTPException(status_code=404, detail="Draft not found")
     return serialize_product_draft(draft)
+
+
+@router.delete("/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_admin_product_draft(
+    draft_id: str,
+    request: Request,
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    context: AuthContextDep,
+    database: DatabaseDep,
+    csrf_header: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> None:
+    if not ObjectId.is_valid(draft_id):
+        raise HTTPException(status_code=422, detail="Invalid draft ID")
+    require_trusted_origin(request)
+    require_csrf(context, csrf_header)
+    try:
+        deleted = await delete_product_draft(database, draft_id=ObjectId(draft_id))
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Draft not found")
 
 
 def _database_unavailable() -> HTTPException:

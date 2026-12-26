@@ -70,6 +70,13 @@ async def update_product_draft(
     )
 
 
+async def delete_product_draft(database: AsyncDatabase, *, draft_id: ObjectId) -> bool:
+    result = await database["catalog_product_drafts"].delete_one(
+        {"_id": draft_id, "status": "draft"}
+    )
+    return result.deleted_count == 1
+
+
 def serialize_product_draft(document: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": str(document["_id"]),

@@ -63,6 +63,13 @@ class Collection:
     async def count_documents(self, query: dict[str, Any]) -> int:
         return sum(_matches(doc, query) for doc in self.documents)
 
+    async def delete_one(self, query: dict[str, Any]) -> Any:
+        for index, document in enumerate(self.documents):
+            if _matches(document, query):
+                del self.documents[index]
+                return type("DeleteResult", (), {"deleted_count": 1})()
+        return type("DeleteResult", (), {"deleted_count": 0})()
+
 
 class Database:
     def __init__(self, products: list[dict[str, Any]] | None = None,
@@ -197,6 +204,7 @@ def test_admin_catalog_returns_empty_lists_and_exposes_only_get_routes() -> None
         categories = client.get("/api/admin/catalog/categories")
         product_mutation = client.post("/api/admin/catalog/products", json={})
         category_mutation = client.patch("/api/admin/catalog/categories", json={})
+        product_delete = client.delete("/api/admin/catalog/products")
     assert products.status_code == 200
     assert products.json()["items"] == []
     assert products.json()["total"] == 0
@@ -205,6 +213,7 @@ def test_admin_catalog_returns_empty_lists_and_exposes_only_get_routes() -> None
     assert categories.json()["total"] == 0
     assert product_mutation.status_code == 405
     assert category_mutation.status_code == 405
+    assert product_delete.status_code == 405
 
 
 def test_admin_catalog_database_failure_is_generic_503() -> None:
@@ -418,3 +427,107 @@ def test_admin_product_draft_patch_database_failure_is_generic_503() -> None:
     assert response.status_code == 503
     assert response.json()["detail"] == "Catalog service is temporarily unavailable"
     assert "synthetic database failure secret" not in response.text
+
+
+def test_admin_product_draft_delete_removes_only_draft_and_returns_empty_204() -> None:
+    public_product = _product("Public cake")
+    category = _category("tortas")
+    database = Database(products=[public_product], categories=[category])
+    now = datetime.now(UTC)
+    published_record = {
+        "_id": ObjectId(), "name": "Published record", "description": "Existing record",
+        "category_id": None, "status": "published", "created_at": now, "updated_at": now,
+    }
+    database["catalog_product_drafts"].documents.append(published_record.copy())
+    original_categories = database["categories"].documents.copy()
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        created = client.post("/api/admin/catalog/drafts", json={"name": "Private idea"}, headers=headers)
+        draft_id = created.json()["id"]
+        deleted = client.delete(f"/api/admin/catalog/drafts/{draft_id}", headers=headers)
+        published_delete = client.delete(
+            f"/api/admin/catalog/drafts/{published_record['_id']}", headers=headers
+        )
+        repeated = client.delete(f"/api/admin/catalog/drafts/{draft_id}", headers=headers)
+        public = client.get("/api/catalog/products")
+
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert published_delete.status_code == 404
+    assert repeated.status_code == 404
+    assert database["catalog_product_drafts"].documents == [published_record]
+    assert database["products"].documents == [public_product]
+    assert database["categories"].documents == original_categories
+    assert "Private idea" not in public.text
+
+
+def test_admin_product_draft_delete_roles_origin_csrf_gate_and_invalid_id() -> None:
+    database = Database()
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as admin:
+        draft_id = admin.post("/api/admin/catalog/drafts", json={"name": "Private idea"}, headers=headers).json()["id"]
+    with _client(None, database, drafts_enabled=True) as anonymous, _client(
+        "CUSTOMER", database, drafts_enabled=True
+    ) as customer, _client("EMPLOYEE", database, drafts_enabled=True) as employee, _client(
+        "ADMIN", database, drafts_enabled=True
+    ) as admin, _client("ADMIN", database, drafts_enabled=False) as disabled:
+        assert anonymous.delete(f"/api/admin/catalog/drafts/{draft_id}", headers=headers).status_code == 401
+        assert customer.delete(f"/api/admin/catalog/drafts/{draft_id}", headers=headers).status_code == 403
+        assert employee.delete(f"/api/admin/catalog/drafts/{draft_id}", headers=headers).status_code == 403
+        assert disabled.delete(f"/api/admin/catalog/drafts/{draft_id}", headers=headers).status_code == 404
+        assert admin.delete("/api/admin/catalog/drafts/not-an-object-id", headers=headers).status_code == 422
+        missing_csrf = admin.delete(f"/api/admin/catalog/drafts/{draft_id}", headers={"Origin": "http://localhost:3000"})
+        wrong_origin = admin.delete(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            headers={"Origin": "https://untrusted.example", "X-CSRF-Token": "synthetic-csrf"},
+        )
+    assert missing_csrf.status_code == 403
+    assert wrong_origin.status_code == 403
+    assert len(database["catalog_product_drafts"].documents) == 1
+
+
+def test_admin_product_draft_delete_database_failure_is_generic_503() -> None:
+    class FailingCollection(Collection):
+        async def delete_one(self, _query: dict[str, Any]) -> Any:
+            raise ServerSelectionTimeoutError("synthetic private database failure")
+
+    class FailingDatabase(Database):
+        def __getitem__(self, name: str) -> Collection:
+            if name == "catalog_product_drafts":
+                return FailingCollection([{"_id": ObjectId(), "status": "draft"}])
+            return super().__getitem__(name)
+
+    with _client("ADMIN", FailingDatabase(), drafts_enabled=True) as client:
+        response = client.delete(
+            f"/api/admin/catalog/drafts/{ObjectId()}",
+            headers={"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Catalog service is temporarily unavailable"
+    assert "synthetic private database failure" not in response.text
+
+
+def test_admin_catalog_cors_preflight_allows_delete_for_configured_origin() -> None:
+    database = Database()
+    settings = Settings(
+        admin_product_drafts_enabled=True,
+        mongodb_uri="mongodb://127.0.0.1:27017/",
+        mongodb_uri_alias=None,
+        mongodb_database="pin_cakes_catalog_demo",
+        mongodb_database_alias=None,
+        _env_file=None,
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_database] = lambda: database
+    with TestClient(app) as client:
+        response = client.options(
+            "/api/admin/catalog/drafts/" + str(ObjectId()),
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "DELETE",
+                "Access-Control-Request-Headers": "x-csrf-token",
+            },
+        )
+    assert response.status_code == 200
+    assert "DELETE" in response.headers["access-control-allow-methods"]
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"

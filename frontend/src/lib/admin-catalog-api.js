@@ -195,6 +195,28 @@ export async function updateAdminProductDraft(draftId, updates, csrfToken) {
   return validateDraft(payload);
 }
 
+export async function deleteAdminProductDraft(draftId, csrfToken) {
+  if (typeof draftId !== "string" || !draftId) throw new TypeError("Identificador de borrador no válido.");
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts/${encodeURIComponent(draftId)}`, {
+      method: "DELETE",
+      headers: { Accept: "application/json", "X-CSRF-Token": csrfToken || "" },
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch {
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  if (response.status !== 204) {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", {
+      status: response.status,
+      kind: "invalid-payload",
+    });
+  }
+}
+
 function makeHttpError(status) {
   const kind = status === 401 ? "unauthorized" : status === 403 ? "forbidden" : status === 422 ? "invalid-request" : status === 503 ? "unavailable" : "http";
   return new AdminCatalogApiError("No fue posible completar la solicitud de catálogo.", { status, kind });
@@ -203,10 +225,10 @@ function makeHttpError(status) {
 export function getAdminCatalogErrorMessage(error) {
   if (!(error instanceof AdminCatalogApiError)) return "No fue posible cargar el catálogo administrativo.";
   if (error.kind === "unauthorized") return "La sesión ya no está activa. Inicia sesión nuevamente para continuar.";
-  if (error.kind === "forbidden") return "Esta cuenta no tiene permiso para consultar el catálogo administrativo.";
-  if (error.kind === "invalid-request") return "La consulta no fue aceptada. Revisa los datos e inténtalo de nuevo.";
-  if (error.kind === "unavailable") return "El catálogo administrativo no está disponible temporalmente. Inténtalo de nuevo.";
+  if (error.kind === "forbidden") return "Esta cuenta no tiene permiso para completar esta operación administrativa.";
+  if (error.kind === "invalid-request") return "La consulta o solicitud administrativa no fue aceptada. Revisa los datos e inténtalo de nuevo.";
+  if (error.kind === "unavailable") return "El servicio administrativo no está disponible temporalmente. Inténtalo de nuevo.";
   if (error.kind === "network") return "No se pudo conectar con el servicio. Comprueba la conexión e inténtalo de nuevo.";
   if (error.kind === "invalid-payload") return "El servicio devolvió datos no válidos. Inténtalo de nuevo más tarde.";
-  return "No fue posible consultar el catálogo administrativo. Inténtalo de nuevo.";
+  return "No fue posible completar la operación administrativa. Inténtalo de nuevo.";
 }
