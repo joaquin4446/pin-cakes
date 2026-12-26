@@ -61,6 +61,60 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 - Validación automatizada: `backend/tests/test_admin_catalog.py` cubre el contrato, autenticación/CSRF/Origin/gate, allowlist, timestamps, privacidad y ausencia de mutación pública. La prueba fake no es integración Mongo.
 - En esta etapa no se creó ni promovió ADMIN y no se realizó validación manual con sesión ADMIN real ni Mongo real; permanece pendiente hasta disponer de una sesión ya autorizada y una base local segura.
 
+## Validación local ADMIN aislada (Etapa 8A.6)
+
+El workflow siguiente es solo para el navegador local y la base exacta `pin_cakes_admin_8a6_test`. No usar `.env`, una URI remota, `pin_cakes_catalog_demo`, datos personales, ni habilitar pedidos TEST. El helper no modifica el registro público y falla cerrado si no coincide todo el target.
+
+Desde la raíz del repositorio, en una PowerShell dedicada a esta etapa (las variables son solo de esa ventana/proceso):
+
+```powershell
+$env:PINCAKES_ENVIRONMENT='test'
+$env:PINCAKES_TEST_ORDER_API_ENABLED='false'
+$env:PINCAKES_ADMIN_PRODUCT_DRAFTS_ENABLED='true'
+$env:PINCAKES_MONGODB_URI='mongodb://127.0.0.1:27017/'
+$env:PINCAKES_MONGODB_DATABASE='pin_cakes_admin_8a6_test'
+$env:PINCAKES_CORS_ORIGINS='["http://127.0.0.1:3000"]'
+Remove-Item Env:MONGODB_URI,Env:MONGODB_DATABASE -ErrorAction SilentlyContinue
+```
+
+El provisionador usa `Settings(_env_file=None)` y valida alias Mongo ausentes, TEST, pedidos apagados, borradores habilitados, URI de loopback, DB exacta y CORS exacto antes de conectar. Para crear una sola cuenta sintética escribe una contraseña de 12–128 caracteres dos veces en el prompt oculto; no se imprime ni persiste en claro. Conserva el run ID que se imprime antes de la primera escritura, incluso si ocurre un fallo parcial:
+
+```powershell
+python backend/scripts/manage_admin_validation_user.py prepare --database pin_cakes_admin_8a6_test --authorize-test-database
+```
+
+La cuenta `admin-8a6-<run-id>@example.com` tiene `role=ADMIN`, `is_active=true`, un hash Argon2id y una categoría demo sintética dedicada. Los borradores creados en el panel deben iniciar su nombre con `8A6-<run-id>-`; esto permite limpieza selectiva. Nunca se insertan productos ni se habilitan endpoints de pedidos.
+
+Inicia Uvicorn desde la raíz (no uses `Push-Location backend`, porque allí puede cargarse `backend/.env`), usando variables del proceso configuradas arriba y solo en loopback:
+
+```powershell
+& .\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+En otra PowerShell separada, configura `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL=http://127.0.0.1:8000` para el proceso Next y arráncalo en loopback/puerto 3000. No configures `NEXT_PUBLIC_PINCAKES_TEST_SESSION`; el login de esta etapa usa la cookie regular, porque el modo de cookie TEST exige el API TEST de pedidos habilitado. CORS permite explícitamente el Origin `http://127.0.0.1:3000`.
+
+Captura una huella de `products` antes y después, desde una PowerShell con los valores seguros anteriores:
+
+```powershell
+python backend/scripts/verify_admin_validation_products.py --database pin_cakes_admin_8a6_test --authorize-test-database
+```
+
+Al terminar, cierra sesión en el navegador y detén solamente las ventanas de Uvicorn/Next iniciadas para 8A.6. Luego limpia con el mismo run ID:
+
+```powershell
+python backend/scripts/manage_admin_validation_user.py cleanup --database pin_cakes_admin_8a6_test --run-id <run-id> --authorize-test-database
+```
+
+La limpieza elimina únicamente borradores con prefijo de ejecución en estado draft, sesiones del usuario marcado, la cuenta sintética marcada y la categoría sintética si ningún producto la referencia; verifica que no queden. No elimina ni modifica productos, ni usa `drop_database`/`drop_collection`. Si una validación falla, no fuerces la limpieza de registros cuya propiedad no pueda demostrarse.
+
+### Resultado observado de 8A.6
+
+En la validación local se inició sesión como ADMIN sintético y el dashboard cargó productos, categorías y borradores. Productos mostró 0 registros. Se creó un borrador con el prefijo de su run ID (HTTP 201), se editó y persistió su descripción (HTTP 200), se canceló una edición sin guardar y se canceló primero el diálogo de borrado. Después se confirmó el borrado (HTTP 204). La lectura directa de Mongo encontró el borrador en `catalog_product_drafts` con `status=draft`, y después del DELETE encontró cero borradores propios; `products` permaneció vacío. Logout devolvió 204.
+
+La limpieza final reportó 1 usuario, 1 categoría, 0 borradores y 0 sesiones eliminados; consultas posteriores confirmaron cero marcadores de esa corrida. Fingerprint inicial/final de `products`: 0 documentos y SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Los procesos API/Next de esta etapa se detuvieron y sus puertos quedaron sin listeners; MongoDB local preexistente no se detuvo. Otras dos categorías sintéticas con run IDs diferentes aparecieron en el dashboard: no se atribuyeron a esta corrida ni se borraron.
+
+Validaciones de cierre: backend 152 pruebas aprobadas, Ruff y `pip check` limpios; frontend 57 pruebas aprobadas, ESLint y build de producción exitosos. Estas suites automatizadas no se presentan como sustituto de la comprobación real de navegador y Mongo descrita arriba.
+
 ## Registro de clientes (Etapa 6A)
 
 `POST /api/auth/register` crea exclusivamente una cuenta `CUSTOMER`. Solicita `first_name`, `last_name`, `email`, `password` y `confirm_password`; rechaza propiedades extra, incluido cualquier `role`. Nombres se recortan; email se recorta y normaliza a minúsculas (sin modificar alias `+` ni puntos); password tiene longitud de 12 a 128 caracteres y confirmación exacta. Respuestas: 201 al crear, 409 por email existente, 422 por entrada inválida y 503 genérico si Mongo no está disponible. La colección `users` crea idempotentemente el índice único `user_email_unique` al registrar y Mongo maneja duplicados concurrentes.
