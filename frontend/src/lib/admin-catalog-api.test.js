@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminProductDraft, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -126,11 +126,53 @@ test("rechaza borradores inválidos y no expone errores del servidor", async () 
   });
 });
 
+test("carga todas las páginas de categorías y filtra solo categorías activas", async () => {
+  const calls = [];
+  const inactive = { ...category, id: "inactive", is_active: false };
+  await withMockedFetch(async (url) => {
+    calls.push(String(url));
+    const pageNumber = Number(new URL(String(url)).searchParams.get("page"));
+    return Response.json(page(pageNumber === 1 ? [category] : [inactive], 101, pageNumber));
+  }, async () => {
+    assert.deepEqual(await getAdminActiveCategories(), [category]);
+  });
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /page=1&page_size=100$/);
+  assert.match(calls[1], /page=2&page_size=100$/);
+});
+
+test("actualiza un borrador con PATCH, cookie, CSRF, no-store y payload estricto", async () => {
+  const draft = {
+    id: "65abcdef0123456789abcdef", name: "Updated name", description: "Updated description", category_id: category.id,
+    status: "draft", created_at: "2026-02-01T12:00:00Z", updated_at: "2026-02-02T12:00:00Z",
+  };
+  let call;
+  await withMockedFetch(async (url, options) => {
+    call = { url: String(url), options };
+    return Response.json(draft);
+  }, async () => {
+    assert.equal((await updateAdminProductDraft(draft.id, { name: draft.name, description: draft.description, category_id: category.id }, "csrf-secret")).updated_at, draft.updated_at);
+  });
+  assert.equal(call.url, `http://localhost:8000/api/admin/catalog/drafts/${draft.id}`);
+  assert.equal(call.options.method, "PATCH");
+  assert.equal(call.options.credentials, "include");
+  assert.equal(call.options.cache, "no-store");
+  assert.equal(call.options.headers["X-CSRF-Token"], "csrf-secret");
+  assert.deepEqual(JSON.parse(call.options.body), { name: draft.name, description: draft.description, category_id: category.id });
+  await assert.rejects(updateAdminProductDraft(draft.id, { status: "published" }, "csrf"), TypeError);
+});
+
 test("el dashboard vuelve a cargar borradores tras cambiar la pestaña y conserva el formulario en fallo", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
   assert.match(source, /resource !== "drafts"\) return undefined/);
   assert.match(source, /Conservamos el contenido del formulario/);
   assert.match(source, /setDraftForm\(\{ name: "", description: "", category_id: "" \}\)/);
+  assert.match(source, /updateAdminProductDraft\(editingDraftId, update, csrfToken\)/);
+  assert.match(source, /function cancelDraftEdit\(\)/);
+  assert.match(source, /onClick=\{cancelDraftEdit\}/);
+  assert.match(source, /Borrador actualizado\./);
+  assert.match(source, /Categoría \(opcional\)/);
+  assert.match(source, /getAdminActiveCategories\(\{ signal: controller\.signal \}\)/);
   assert.doesNotMatch(source, /useEffect\(\(\) => \{[\s\S]{0,250}?setDraftState\(\{ status: "loading"/);
   assert.match(source, /catch \(error\) \{[\s\S]*?setDraftError/);
 });

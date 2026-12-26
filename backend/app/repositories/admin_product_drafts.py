@@ -2,8 +2,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
-from pymongo import DESCENDING
+from pymongo import DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
+
+
+class InvalidDraftCategoryError(ValueError):
+    """Raised when a draft references a category outside the active demo catalog."""
 
 
 async def create_product_draft(
@@ -42,6 +46,28 @@ async def list_product_drafts(
         [("created_at", DESCENDING), ("_id", DESCENDING)]
     ).limit(limit).to_list(length=limit)
     return documents, total
+
+
+async def update_product_draft(
+    database: AsyncDatabase,
+    *,
+    draft_id: ObjectId,
+    updates: dict[str, Any],
+) -> dict[str, Any] | None:
+    if "category_id" in updates and updates["category_id"] is not None:
+        category = await database["categories"].find_one(
+            {"_id": updates["category_id"], "is_demo": True, "is_active": True}
+        )
+        if category is None:
+            raise InvalidDraftCategoryError
+
+    update_fields = {key: value for key, value in updates.items() if key in {"name", "description", "category_id"}}
+    update_fields["updated_at"] = datetime.now(UTC)
+    return await database["catalog_product_drafts"].find_one_and_update(
+        {"_id": draft_id, "status": "draft"},
+        {"$set": update_fields},
+        return_document=ReturnDocument.AFTER,
+    )
 
 
 def serialize_product_draft(document: dict[str, Any]) -> dict[str, Any]:

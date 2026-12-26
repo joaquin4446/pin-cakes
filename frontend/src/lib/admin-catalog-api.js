@@ -90,6 +90,21 @@ export async function getAdminCatalogPage(resource, { page = 1, pageSize = 20, s
   return validatePage(payload, resource);
 }
 
+export async function getAdminActiveCategories({ signal } = {}) {
+  const pageSize = 100;
+  const firstPage = await getAdminCatalogPage("categories", { page: 1, pageSize, signal });
+  const pages = [firstPage];
+  const pageCount = Math.ceil(firstPage.total / pageSize);
+  for (let page = 2; page <= pageCount; page += 1) {
+    pages.push(await getAdminCatalogPage("categories", { page, pageSize, signal }));
+  }
+  const items = pages.flatMap((page) => page.items).filter((category) => category.is_active);
+  if (items.length > firstPage.total || pages.some((page) => page.total !== firstPage.total)) {
+    throw new AdminCatalogApiError("El servicio devolvió categorías inconsistentes.", { kind: "invalid-payload" });
+  }
+  return items;
+}
+
 function validateDraft(item) {
   if (
     !isRecord(item) || typeof item.id !== "string" || !item.id ||
@@ -139,6 +154,35 @@ export async function createAdminProductDraft(draft, csrfToken) {
       credentials: "include",
       cache: "no-store",
       body: JSON.stringify(draft),
+    });
+  } catch {
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  let payload;
+  try { payload = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  return validateDraft(payload);
+}
+
+export async function updateAdminProductDraft(draftId, updates, csrfToken) {
+  if (typeof draftId !== "string" || !draftId || !isRecord(updates) ||
+    Object.keys(updates).some((key) => !["name", "description", "category_id"].includes(key)) ||
+    !Object.keys(updates).length ||
+    ("name" in updates && typeof updates.name !== "string") ||
+    ("description" in updates && typeof updates.description !== "string") ||
+    ("category_id" in updates && !(updates.category_id === null || typeof updates.category_id === "string"))) {
+    throw new TypeError("Actualización de borrador no válida.");
+  }
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts/${encodeURIComponent(draftId)}`, {
+      method: "PATCH",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrfToken || "" },
+      credentials: "include",
+      cache: "no-store",
+      body: JSON.stringify(updates),
     });
   } catch {
     throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/auth-context";
-import { AdminCatalogApiError, createAdminProductDraft, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts } from "@/lib/admin-catalog-api";
+import { AdminCatalogApiError, createAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 
 const PAGE_SIZE = 20;
@@ -25,9 +25,13 @@ export default function AdminCatalogDashboard() {
   const [draftState, setDraftState] = useState({ status: "loading", data: null, error: null });
   const [draftRetry, setDraftRetry] = useState(0);
   const [draftForm, setDraftForm] = useState({ name: "", description: "", category_id: "" });
+  const [editingDraftId, setEditingDraftId] = useState(null);
+  const [editingOriginalCategoryId, setEditingOriginalCategoryId] = useState("");
   const [draftSubmitting, setDraftSubmitting] = useState(false);
   const [draftSuccess, setDraftSuccess] = useState(false);
   const [draftError, setDraftError] = useState(null);
+  const [categoriesState, setCategoriesState] = useState({ status: "loading", items: [], error: null });
+  const [categoriesRetry, setCategoriesRetry] = useState(0);
   const access = getAdminCatalogAccess(status, user);
   const isAdmin = access === "allowed";
 
@@ -61,20 +65,37 @@ export default function AdminCatalogDashboard() {
     return () => { current = false; controller.abort(); };
   }, [draftRetry, isAdmin, resource, sessionError, status, userId]);
 
+  useEffect(() => {
+    if (status !== "authenticated" || sessionError || !userId || !isAdmin || resource !== "drafts") return undefined;
+    const controller = new AbortController();
+    let current = true;
+    getAdminActiveCategories({ signal: controller.signal })
+      .then((items) => { if (current) setCategoriesState({ status: "success", items, error: null, ownerId: userId, retry: categoriesRetry }); })
+      .catch((error) => { if (current && error?.name !== "AbortError") setCategoriesState({ status: "error", items: [], error, ownerId: userId, retry: categoriesRetry }); });
+    return () => { current = false; controller.abort(); };
+  }, [categoriesRetry, isAdmin, resource, sessionError, status, userId]);
+
   const chooseResource = useCallback((nextResource) => {
     if (nextResource === resource) return;
     setResource(nextResource);
     setPage(1);
     if (nextResource === "drafts") {
       setDraftState({ status: "loading", data: null, error: null, ownerId: userId, retry: draftRetry });
+      setCategoriesState({ status: "loading", items: [], error: null, ownerId: userId, retry: categoriesRetry });
     }
-  }, [draftRetry, resource, userId]);
+  }, [categoriesRetry, draftRetry, resource, userId]);
 
   const retryDrafts = useCallback(() => {
     const nextRetry = draftRetry + 1;
     setDraftState({ status: "loading", data: null, error: null, ownerId: userId, retry: nextRetry });
     setDraftRetry(nextRetry);
   }, [draftRetry, userId]);
+
+  const retryCategories = useCallback(() => {
+    const nextRetry = categoriesRetry + 1;
+    setCategoriesState({ status: "loading", items: [], error: null, ownerId: userId, retry: nextRetry });
+    setCategoriesRetry(nextRetry);
+  }, [categoriesRetry, userId]);
 
   if (status === "loading" || (status === "authenticated" && sessionError)) {
     return (
@@ -124,6 +145,26 @@ export default function AdminCatalogDashboard() {
   const draftsMatch = draftState.ownerId === userId && draftState.retry === draftRetry;
   const draftsStatus = draftsMatch ? draftState.status : "loading";
   const drafts = draftsMatch ? draftState.data : null;
+  const categoriesMatch = categoriesState.ownerId === userId && categoriesState.retry === categoriesRetry;
+  const categoriesStatus = categoriesMatch ? categoriesState.status : "loading";
+  const activeCategories = categoriesMatch ? categoriesState.items : [];
+
+  function beginDraftEdit(draft) {
+    setEditingDraftId(draft.id);
+    const categoryId = draft.category_id || "";
+    setEditingOriginalCategoryId(categoryId);
+    setDraftForm({ name: draft.name, description: draft.description, category_id: categoryId });
+    setDraftError(null);
+    setDraftSuccess(false);
+  }
+
+  function cancelDraftEdit() {
+    setEditingDraftId(null);
+    setEditingOriginalCategoryId("");
+    setDraftForm({ name: "", description: "", category_id: "" });
+    setDraftError(null);
+    setDraftSuccess(false);
+  }
 
   async function submitDraft(event) {
     event.preventDefault();
@@ -141,9 +182,18 @@ export default function AdminCatalogDashboard() {
     }
     setDraftSubmitting(true);
     try {
-      await createAdminProductDraft({ name, description, category_id: draftForm.category_id.trim() || null }, csrfToken);
+      if (editingDraftId) {
+        const update = { name, description };
+        if (draftForm.category_id !== editingOriginalCategoryId) update.category_id = draftForm.category_id || null;
+        await updateAdminProductDraft(editingDraftId, update, csrfToken);
+      } else {
+        await createAdminProductDraft({ name, description, category_id: draftForm.category_id || null }, csrfToken);
+      }
+      const wasEditing = Boolean(editingDraftId);
+      setEditingDraftId(null);
+      setEditingOriginalCategoryId("");
       setDraftForm({ name: "", description: "", category_id: "" });
-      setDraftSuccess(true);
+      setDraftSuccess(wasEditing ? "updated" : true);
       retryDrafts();
     } catch (error) {
       setDraftError(error instanceof AdminCatalogApiError ? getAdminCatalogErrorMessage(error) : "No fue posible guardar el borrador. Conservamos el contenido del formulario.");
@@ -174,25 +224,35 @@ export default function AdminCatalogDashboard() {
       {resource === "drafts" ? (
         <section aria-label="Borradores privados" aria-live="polite" aria-busy={draftsStatus === "loading"}>
           <form className="mb-8 grid gap-4 rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" onSubmit={submitDraft}>
-            <h2 className="font-serif text-2xl font-semibold text-brand-ink">Crear borrador privado</h2>
+            <h2 className="font-serif text-2xl font-semibold text-brand-ink">{editingDraftId ? "Editar borrador privado" : "Crear borrador privado"}</h2>
             <label className="grid gap-1 text-sm font-semibold">Nombre
-              <input className="min-h-11 rounded-xl border border-brand-ink/20 px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" name="name" autoComplete="off" required minLength={3} maxLength={120} value={draftForm.name} onChange={(event) => setDraftForm((form) => ({ ...form, name: event.target.value }))} />
+              <input className="min-h-11 rounded-xl border border-brand-ink/20 px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" name="name" autoComplete="off" required minLength={3} maxLength={120} value={draftForm.name} onChange={(event) => setDraftForm((form) => ({ ...form, name: event.target.value }))} disabled={draftSubmitting} />
             </label>
             <label className="grid gap-1 text-sm font-semibold">Descripción
-              <textarea className="min-h-24 rounded-xl border border-brand-ink/20 px-3 py-2 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" name="description" maxLength={1000} value={draftForm.description} onChange={(event) => setDraftForm((form) => ({ ...form, description: event.target.value }))} />
+              <textarea className="min-h-24 rounded-xl border border-brand-ink/20 px-3 py-2 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" name="description" maxLength={1000} value={draftForm.description} onChange={(event) => setDraftForm((form) => ({ ...form, description: event.target.value }))} disabled={draftSubmitting} />
             </label>
-            <label className="grid gap-1 text-sm font-semibold">Categoría (ID opcional)
-              <input className="min-h-11 rounded-xl border border-brand-ink/20 px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" name="category_id" autoComplete="off" value={draftForm.category_id} onChange={(event) => setDraftForm((form) => ({ ...form, category_id: event.target.value }))} />
+            <label className="grid gap-1 text-sm font-semibold">Categoría (opcional)
+              <select className="min-h-11 rounded-xl border border-brand-ink/20 bg-white px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" name="category_id" value={draftForm.category_id} onChange={(event) => setDraftForm((form) => ({ ...form, category_id: event.target.value }))} disabled={categoriesStatus !== "success" || draftSubmitting}>
+                <option value="">Sin categoría</option>
+                {draftForm.category_id && !activeCategories.some((category) => category.id === draftForm.category_id) && <option value={draftForm.category_id}>Categoría actual no disponible</option>}
+                {activeCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
             </label>
+            {categoriesStatus === "loading" && <p className="text-sm" role="status">Cargando categorías demo activas…</p>}
+            {categoriesStatus === "error" && <div className="text-sm text-rose-900" role="alert"><p>{getAdminCatalogErrorMessage(categoriesState.error)}</p><button className="mt-1 underline" onClick={retryCategories} type="button">Reintentar categorías</button></div>}
             {draftError && <p className="text-sm text-rose-900" role="alert">{draftError}</p>}
-            {draftSuccess && <p className="text-sm text-emerald-900" role="status">Borrador guardado. Aún no está publicado.</p>}
-            <button className="button-primary min-h-11 justify-self-start disabled:opacity-50" disabled={draftSubmitting} type="submit">{draftSubmitting ? "Guardando…" : "Guardar borrador"}</button>
+            {draftSuccess === "updated" && <p className="text-sm text-emerald-900" role="status">Borrador actualizado.</p>}
+            {draftSuccess === true && <p className="text-sm text-emerald-900" role="status">Borrador guardado. Aún no está publicado.</p>}
+            <div className="flex flex-wrap gap-3">
+              <button className="button-primary min-h-11 justify-self-start disabled:opacity-50" disabled={draftSubmitting || (categoriesStatus !== "success" && (editingDraftId ? draftForm.category_id !== editingOriginalCategoryId : Boolean(draftForm.category_id)))} type="submit">{draftSubmitting ? "Guardando…" : editingDraftId ? "Guardar cambios" : "Guardar borrador"}</button>
+              {editingDraftId && <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold" disabled={draftSubmitting} onClick={cancelDraftEdit} type="button">Cancelar</button>}
+            </div>
           </form>
           {draftsStatus === "loading" && <p className="rounded-2xl bg-white p-5" role="status">Cargando borradores…</p>}
           {draftsStatus === "error" && <div className="rounded-2xl border border-rose-900/15 bg-rose-50 p-5" role="alert"><p>{getAdminCatalogErrorMessage(draftsMatch ? draftState.error : null)}</p><button className="mt-3 underline" onClick={retryDrafts} type="button">Reintentar</button></div>}
           {draftsStatus === "success" && drafts && (drafts.items.length === 0 ? <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">Todavía no hay borradores privados.</p> : <>
             <p className="mb-4 font-semibold">{drafts.total} borradores privados (máximo 100 mostrados)</p>
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{drafts.items.map((draft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={draft.id}><h3 className="font-serif text-xl font-semibold">{draft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{draft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">{draft.category_id ? `Categoría ID: ${draft.category_id}` : "Sin categoría"} · Borrador · No publicado</p></li>)}</ul>
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{drafts.items.map((draft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={draft.id}><h3 className="font-serif text-xl font-semibold">{draft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{draft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">{draft.category_id ? `Categoría: ${activeCategories.find((category) => category.id === draft.category_id)?.name || "No disponible"}` : "Sin categoría"} · Borrador · No publicado</p><button className="mt-4 min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50" type="button" disabled={draftSubmitting} onClick={() => beginDraftEdit(draft)}>Editar</button></li>)}</ul>
           </>)}
         </section>
       ) : (

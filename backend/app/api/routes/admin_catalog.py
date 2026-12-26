@@ -15,9 +15,11 @@ from app.api.dependencies import (
 )
 from app.core.config import validate_admin_product_drafts_configuration
 from app.repositories.admin_product_drafts import (
+    InvalidDraftCategoryError,
     create_product_draft,
     list_product_drafts,
     serialize_product_draft,
+    update_product_draft,
 )
 from app.repositories.catalog import list_admin_categories, list_admin_products
 from app.schemas.admin_catalog import AdminCatalogPage, AdminCategoryPage
@@ -25,6 +27,7 @@ from app.schemas.admin_product_drafts import (
     AdminProductDraft,
     AdminProductDraftCreate,
     AdminProductDraftPage,
+    AdminProductDraftUpdate,
 )
 
 router = APIRouter(prefix="/admin/catalog", tags=["admin-catalog"])
@@ -123,6 +126,42 @@ async def post_product_draft(
         raise _database_unavailable() from exc
     if draft is None:
         raise HTTPException(status_code=422, detail="Invalid category")
+    return serialize_product_draft(draft)
+
+
+@router.patch("/drafts/{draft_id}", response_model=AdminProductDraft)
+async def patch_product_draft(
+    draft_id: str,
+    payload: AdminProductDraftUpdate,
+    request: Request,
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    context: AuthContextDep,
+    database: DatabaseDep,
+    csrf_header: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> dict:
+    if not ObjectId.is_valid(draft_id):
+        raise HTTPException(status_code=422, detail="Invalid draft ID")
+    require_trusted_origin(request)
+    require_csrf(context, csrf_header)
+
+    updates = payload.model_dump(exclude_unset=True)
+    if "category_id" in updates:
+        category_id = updates["category_id"]
+        if category_id is not None and not ObjectId.is_valid(category_id):
+            raise HTTPException(status_code=422, detail="Invalid category")
+        updates["category_id"] = ObjectId(category_id) if category_id is not None else None
+
+    try:
+        draft = await update_product_draft(
+            database, draft_id=ObjectId(draft_id), updates=updates
+        )
+    except InvalidDraftCategoryError as exc:
+        raise HTTPException(status_code=422, detail="Invalid category") from exc
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
     return serialize_product_draft(draft)
 
 

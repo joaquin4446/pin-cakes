@@ -54,6 +54,13 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 - Fallos de Mongo responden 503 genérico. El gate no configura cuentas ADMIN ni habilita publicación, edición de productos, precios u otros campos comerciales.
 - Pruebas con repositorios/clientes fake no validan Mongo real ni sustituyen la revisión manual de una sesión ADMIN autorizada. No crear ni promover ADMIN para esta etapa; si no hay sesión ya autorizada, esa comprobación queda pendiente.
 
+## Edición de borradores privados (Etapa 8A.4)
+
+- `PATCH /api/admin/catalog/drafts/{draft_id}` extiende el flujo privado con actualización estricta de `name`, `description` y/o `category_id`; cuerpo vacío, nulos para nombre/descripción y cualquier campo extra se rechazan. La categoría debe seguir siendo demo activa; `null` la quita.
+- Requiere ADMIN activo, gate de borradores habilitado de forma segura, peer loopback, Origin confiable y CSRF válido. ID inválido/cuerpo no válido/categoría no permitida: 422; borrador inexistente o no `draft`: 404; Mongo no disponible: 503 genérico. No hay creación de documentos ni cambios en `products`; conserva ID, `created_at` y `status=draft`, y actualiza `updated_at` en UTC.
+- Validación automatizada: `backend/tests/test_admin_catalog.py` cubre el contrato, autenticación/CSRF/Origin/gate, allowlist, timestamps, privacidad y ausencia de mutación pública. La prueba fake no es integración Mongo.
+- En esta etapa no se creó ni promovió ADMIN y no se realizó validación manual con sesión ADMIN real ni Mongo real; permanece pendiente hasta disponer de una sesión ya autorizada y una base local segura.
+
 ## Registro de clientes (Etapa 6A)
 
 `POST /api/auth/register` crea exclusivamente una cuenta `CUSTOMER`. Solicita `first_name`, `last_name`, `email`, `password` y `confirm_password`; rechaza propiedades extra, incluido cualquier `role`. Nombres se recortan; email se recorta y normaliza a minúsculas (sin modificar alias `+` ni puntos); password tiene longitud de 12 a 128 caracteres y confirmación exacta. Respuestas: 201 al crear, 409 por email existente, 422 por entrada inválida y 503 genérico si Mongo no está disponible. La colección `users` crea idempotentemente el índice único `user_email_unique` al registrar y Mongo maneja duplicados concurrentes.

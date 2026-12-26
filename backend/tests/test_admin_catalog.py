@@ -51,6 +51,15 @@ class Collection:
         self.documents.append(stored)
         return type("InsertResult", (), {"inserted_id": stored["_id"]})()
 
+    async def find_one_and_update(
+        self, query: dict[str, Any], update: dict[str, Any], *, return_document: Any
+    ) -> dict[str, Any] | None:
+        document = next((doc for doc in self.documents if _matches(doc, query)), None)
+        if document is None:
+            return None
+        document.update(update["$set"])
+        return document.copy()
+
     async def count_documents(self, query: dict[str, Any]) -> int:
         return sum(_matches(doc, query) for doc in self.documents)
 
@@ -292,3 +301,120 @@ def test_admin_product_draft_database_failure_is_generic() -> None:
     assert response.status_code == 503
     assert response.json()["detail"] == "Catalog service is temporarily unavailable"
     assert "synthetic private failure" not in response.text
+
+
+def test_admin_product_draft_patch_updates_only_private_draft_and_preserves_identity_and_created_at() -> None:
+    category = _category("tortas")
+    public_product = _product("Public cake")
+    database = Database(products=[public_product], categories=[category])
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        created = client.post(
+            "/api/admin/catalog/drafts",
+            json={"name": "Original cake", "description": "Original idea"},
+            headers=headers,
+        )
+        draft_id = created.json()["id"]
+        stored = database["catalog_product_drafts"].documents[0]
+        original_created_at = stored["created_at"]
+        stored["updated_at"] = datetime(2020, 1, 1, tzinfo=UTC)
+
+        updated = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"name": "Updated cake", "description": "Updated idea", "category_id": str(category["_id"])},
+            headers=headers,
+        )
+        persisted = client.get("/api/admin/catalog/drafts")
+        public = client.get("/api/catalog/products")
+
+    assert updated.status_code == 200
+    result = updated.json()
+    assert result["id"] == draft_id
+    assert result["created_at"] == original_created_at.isoformat().replace("+00:00", "Z")
+    assert result["updated_at"] != "2020-01-01T00:00:00Z"
+    assert result["updated_at"] >= result["created_at"]
+    assert result["name"] == "Updated cake"
+    assert result["description"] == "Updated idea"
+    assert result["category_id"] == str(category["_id"])
+    assert result["status"] == "draft"
+    assert persisted.json()["items"][0] == result
+    assert len(database["catalog_product_drafts"].documents) == 1
+    assert database["catalog_product_drafts"].documents[0]["created_at"] == original_created_at
+    assert database["products"].documents == [public_product]
+    assert "Updated cake" not in public.text
+
+
+def test_admin_product_draft_patch_validation_and_missing_ids_do_not_modify_draft() -> None:
+    category = _category("tortas")
+    inactive = _category("inactiva", is_active=False)
+    database = Database(categories=[category, inactive])
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        created = client.post("/api/admin/catalog/drafts", json={"name": "Original name"}, headers=headers)
+        draft_id = created.json()["id"]
+        original = database["catalog_product_drafts"].documents[0].copy()
+        invalid_id = client.patch("/api/admin/catalog/drafts/not-an-object-id", json={"name": "Changed"}, headers=headers)
+        missing_id = client.patch(f"/api/admin/catalog/drafts/{ObjectId()}", json={"name": "Changed"}, headers=headers)
+        extra = client.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"status": "published"}, headers=headers)
+        invalid_category = client.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"category_id": str(ObjectId())}, headers=headers)
+        inactive_category = client.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"category_id": str(inactive["_id"])}, headers=headers)
+        empty = client.patch(f"/api/admin/catalog/drafts/{draft_id}", json={}, headers=headers)
+        null_name = client.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": None}, headers=headers)
+
+    assert invalid_id.status_code == 422
+    assert missing_id.status_code == 404
+    assert extra.status_code == 422
+    assert invalid_category.status_code == 422
+    assert inactive_category.status_code == 422
+    assert empty.status_code == 422
+    assert null_name.status_code == 422
+    assert database["catalog_product_drafts"].documents[0] == original
+    assert database["products"].documents == []
+
+
+def test_admin_product_draft_patch_roles_origin_csrf_and_gate_are_enforced() -> None:
+    database = Database()
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as admin:
+        draft_id = admin.post("/api/admin/catalog/drafts", json={"name": "Original name"}, headers=headers).json()["id"]
+    with _client(None, database, drafts_enabled=True) as anonymous, _client(
+        "CUSTOMER", database, drafts_enabled=True
+    ) as customer, _client("EMPLOYEE", database, drafts_enabled=True) as employee, _client(
+        "ADMIN", database, drafts_enabled=True
+    ) as admin, _client("ADMIN", database, drafts_enabled=False) as disabled:
+        assert anonymous.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Changed"}, headers=headers).status_code == 401
+        assert customer.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Changed"}, headers=headers).status_code == 403
+        assert employee.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Changed"}, headers=headers).status_code == 403
+        assert disabled.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Changed"}, headers=headers).status_code == 404
+        missing_csrf = admin.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Changed"}, headers={"Origin": "http://localhost:3000"})
+        wrong_origin = admin.patch(f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Changed"}, headers={"Origin": "https://untrusted.example", "X-CSRF-Token": "synthetic-csrf"})
+    assert missing_csrf.status_code == 403
+    assert wrong_origin.status_code == 403
+    assert len(database["catalog_product_drafts"].documents) == 1
+    assert database["catalog_product_drafts"].documents[0]["name"] == "Original name"
+
+
+def test_admin_product_draft_patch_database_failure_is_generic_503() -> None:
+    class FailingCollection(Collection):
+        async def find_one_and_update(
+            self, _query: dict[str, Any], _update: dict[str, Any], *, return_document: Any
+        ) -> dict[str, Any] | None:
+            raise ServerSelectionTimeoutError("synthetic database failure secret")
+
+    class FailingDatabase(Database):
+        def __getitem__(self, name: str) -> Collection:
+            if name == "catalog_product_drafts":
+                return FailingCollection([{"_id": ObjectId(), "status": "draft"}])
+            return super().__getitem__(name)
+
+    database = FailingDatabase()
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        draft_id = ObjectId()
+        response = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"name": "Changed name"},
+            headers={"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Catalog service is temporarily unavailable"
+    assert "synthetic database failure secret" not in response.text
