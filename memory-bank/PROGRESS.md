@@ -6,7 +6,8 @@
 - Cliente de navegador reutiliza `NEXT_PUBLIC_PINCAKES_AUTH_API_BASE_URL`, `credentials: include`, `cache: no-store`, validación de payload y errores 401/403/422/503/red. AbortController descarta solicitudes obsoletas en cambio de vista/página/identidad y al desmontar; no usa localStorage ni fallback del fixture.
 - AuthProvider gobierna la presentación. ADMIN confirmado ve panel y enlace de navegación; CUSTOMER/EMPLOYEE ven denegación sin datos; anónimo tiene enlace login. El retorno local allowlistado a `/admin/catalogo` tras login se permite solo a rol ADMIN; CUSTOMER conserva `/mi-cuenta`.
 - No se creó ni promovió ADMIN. La comprobación manual con sesión ADMIN real queda pendiente; las pruebas automatizadas usan dobles de auth/fetch. RBAC efectivo permanece en FastAPI 8A.1.
-- Validación local: frontend `npm test` 50/50, ESLint limpio y build Next.js exitoso; backend pytest 124/124, Ruff y `pip check` limpios; `git diff --check` ejecutado. No se repitió E2E/A-B de 7C.2. Pendiente commit/publicación y verificación final SHA/árbol limpio.
+- Validación local: frontend `npm test` 50/50, ESLint limpio y build Next.js exitoso; backend pytest 124/124, Ruff y `pip check` limpios; `git diff --check` ejecutado. No se repitió E2E/A-B de 7C.2 ni se creó/promovió ADMIN; comprobación manual con ADMIN real sigue pendiente.
+- Commit `d3b033719eff843a031bf8baec72b662766ce819` (`feat: add read-only admin catalog dashboard`) publicado en `origin/feature/admin-catalog-ui-8a2`; SHA local/remoto coincidente y árbol limpio al verificar. Etapa 8A.2 cerrada; no iniciar etapa siguiente.
 
 ## Etapa 8A.1 — consulta privada del catálogo ADMIN (integrada en `main`)
 - Se añade lectura paginada de productos y categorías demo en `/api/admin/catalog/products` y `/api/admin/catalog/categories`, protegida por sesión activa y `require_roles("ADMIN")` existente.
