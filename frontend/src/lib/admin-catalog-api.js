@@ -124,12 +124,37 @@ function validateDraft(item) {
     typeof item.name !== "string" || typeof item.description !== "string" ||
     !(item.category_id === null || typeof item.category_id === "string") ||
     !(item.category_draft_id === undefined || item.category_draft_id === null || typeof item.category_draft_id === "string") ||
+    !(item.subcategory_draft_id === undefined || item.subcategory_draft_id === null || typeof item.subcategory_draft_id === "string") ||
+    !(item.aliases === undefined || (Array.isArray(item.aliases) && item.aliases.every((alias) => typeof alias === "string"))) ||
+    !(item.option_groups === undefined || (Array.isArray(item.option_groups) && item.option_groups.every((group) => isRecord(group) && typeof group.name === "string" && Array.isArray(group.options) && group.options.every((option) => typeof option === "string")))) ||
     (item.category_id != null && item.category_draft_id != null) ||
     item.status !== "draft" || typeof item.created_at !== "string" || typeof item.updated_at !== "string"
   ) {
     throw new AdminCatalogApiError("El servicio devolvió un borrador no válido.", { kind: "invalid-payload" });
   }
-  return { ...item, category_draft_id: item.category_draft_id ?? null };
+  return { ...item, category_draft_id: item.category_draft_id ?? null, subcategory_draft_id: item.subcategory_draft_id ?? null, aliases: item.aliases ?? [], option_groups: item.option_groups ?? [], source_id: item.source_id ?? null };
+}
+
+export async function getAdminDraftHierarchy({ signal } = {}) {
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/draft-hierarchy`, {
+      method: "GET", headers: { Accept: "application/json" }, credentials: "include", cache: "no-store", signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  let payload;
+  try { payload = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  const validProducts = (items) => Array.isArray(items) && items.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.name === "string" && item.status === "draft" && Array.isArray(item.aliases) && item.aliases.every((value) => typeof value === "string") && Array.isArray(item.option_groups) && item.option_groups.every((group) => isRecord(group) && typeof group.name === "string" && Array.isArray(group.options) && group.options.every((value) => typeof value === "string")));
+  if (!Array.isArray(payload) || !payload.every((category) => isRecord(category) && typeof category.id === "string" && typeof category.name === "string" && category.status === "draft" && Array.isArray(category.subcategories) && category.subcategories.every((subcategory) => isRecord(subcategory) && typeof subcategory.id === "string" && typeof subcategory.name === "string" && subcategory.status === "draft" && validProducts(subcategory.products)) && validProducts(category.products))) {
+    throw new AdminCatalogApiError("El servicio devolvió una jerarquía privada no válida.", { kind: "invalid-payload" });
+  }
+  return payload;
 }
 
 function validateCategoryDraft(item) {

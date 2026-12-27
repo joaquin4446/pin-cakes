@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, ADMIN_HOME_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -188,6 +188,29 @@ test("consulta, crea y edita categorías preliminares con contrato privado y CSR
   assert.equal(calls[2].options.method, "PATCH");
   assert.equal(calls[2].options.headers["X-CSRF-Token"], "csrf-private");
   assert.deepEqual(JSON.parse(calls[2].options.body), { name: "Pasteles especiales" });
+});
+
+test("obtiene y valida jerarquía privada con opciones allowlisted", async () => {
+  const payload = [{
+    id: "cat", name: "Tortas", status: "draft", products: [],
+    subcategories: [{ id: "sub", name: "Tradicionales", status: "draft", products: [{
+      id: "prod", name: "Vainilla", description: "", aliases: [], status: "draft",
+      option_groups: [{ name: "Rellenos", options: ["Sin relleno"] }],
+    }] }],
+  }];
+  let call;
+  await withMockedFetch(async (url, options) => {
+    call = { url: String(url), options };
+    return Response.json(payload);
+  }, async () => {
+    assert.deepEqual(await getAdminDraftHierarchy(), payload);
+  });
+  assert.equal(call.url, "http://localhost:8000/api/admin/catalog/draft-hierarchy");
+  assert.equal(call.options.credentials, "include");
+  assert.equal(call.options.cache, "no-store");
+  await withMockedFetch(async () => Response.json([{ ...payload[0], status: "published" }]), async () => {
+    await assert.rejects(getAdminDraftHierarchy(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
+  });
 });
 
 test("valida estrictamente categoría preliminar y convierte errores HTTP en mensajes neutros", async () => {

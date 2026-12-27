@@ -94,6 +94,7 @@ class Database:
             "categories": Collection(categories),
             "catalog_product_drafts": Collection(),
             "catalog_category_drafts": Collection(),
+            "catalog_subcategory_drafts": Collection(),
         }
 
     def __getitem__(self, name: str) -> Collection:
@@ -404,11 +405,38 @@ def test_admin_product_drafts_are_private_and_separate_from_public_products() ->
     assert result["category_id"] == str(category["_id"])
     assert result["status"] == "draft"
     assert result["category_draft_id"] is None
-    assert set(result) == {"id", "name", "description", "category_id", "category_draft_id", "status", "created_at", "updated_at"}
+    assert set(result) == {
+        "id", "name", "description", "category_id", "category_draft_id", "subcategory_draft_id",
+        "aliases", "option_groups", "source_id", "status", "created_at", "updated_at",
+    }
+    assert result["subcategory_draft_id"] is None
+    assert result["aliases"] == [] and result["option_groups"] == [] and result["source_id"] is None
     assert listed.status_code == 200 and listed.json()["total"] == 1
     assert len(database["catalog_product_drafts"].documents) == 1
     assert len(database["products"].documents) == 1
     assert "New cake" not in public.text
+
+
+def test_private_hierarchy_endpoint_is_allowlisted_and_admin_gated() -> None:
+    category = {"_id": ObjectId(), "name": "Tortas", "status": "draft", "internal_note": "private"}
+    subcategory = {"_id": ObjectId(), "name": "Ponqués", "category_draft_id": category["_id"], "status": "draft"}
+    product = {
+        "_id": ObjectId(), "name": "Vainilla", "description": "", "category_draft_id": None,
+        "subcategory_draft_id": subcategory["_id"], "option_groups": [{"name": "Rellenos", "options": ["Sin relleno"]}],
+        "aliases": [], "status": "draft", "internal_note": "must not leak",
+    }
+    database = Database()
+    database["catalog_category_drafts"].documents.append(category)
+    database["catalog_subcategory_drafts"].documents.append(subcategory)
+    database["catalog_product_drafts"].documents.append(product)
+    with _client("ADMIN", database, drafts_enabled=True) as admin, _client("CUSTOMER", database, drafts_enabled=True) as customer:
+        response = admin.get("/api/admin/catalog/draft-hierarchy")
+        forbidden = customer.get("/api/admin/catalog/draft-hierarchy")
+    assert response.status_code == 200
+    tree = response.json()
+    assert tree[0]["subcategories"][0]["products"][0]["option_groups"][0]["name"] == "Rellenos"
+    assert "internal_note" not in response.text
+    assert forbidden.status_code == 403
 
 
 def test_admin_product_drafts_search_and_paginate_filtered_mongo_results() -> None:

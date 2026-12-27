@@ -26,6 +26,14 @@
 
 # Progreso
 
+## Etapa 8C.3 — estructura privada del catálogo inicial aprobado (implementación en rama)
+- Se incorporó el manifiesto aprobado `specs/PIN_CAKES_CATALOG_V1.json` con 3 categorías, 2 subcategorías y 18 productos, conservando descripciones/alias y opciones solo donde fueron autorizadas. No se agregaron precios ni otros datos comerciales.
+- El importador `backend/scripts/import_approved_catalog.py` es dry-run por defecto, valida entorno `test`, API de pedidos TEST apagada, URI Mongo local de loopback y base exacta `pin_cakes_catalog_8c3_test`; `--apply` es explícito. Compara los registros del manifiesto antes de insertar, preserva conflictos y usa solo colecciones privadas draft. No usa `drop_database`/`drop_collection` ni escribe `products`/`categories`.
+- Se añade colección privada de subcategorías en lectura de jerarquía y `GET /api/admin/catalog/draft-hierarchy`, con ADMIN, gate local existente, peer loopback y response model allowlist. La pestaña «Estructura privada» del panel muestra el árbol como borrador no publicado; no hay ruta de publicación ni habilitación de pedidos.
+- Serializer y contrato del producto aceptan subcategoría, alias y opciones con defaults seguros para documentos legados. Operaciones manuales de crear/editar y sus payloads no ganan campos aprobados ni capacidades comerciales.
+- Tests añadidos para manifiesto, opciones/counts, dry-run, apply idempotente, conflicto tardío preflight, aislamiento de colecciones, gate, jerarquía/auth/allowlist y cliente frontend. En el primer pase focalizado: backend 33 tests aprobados tras corregir un fixture SecretStr. Aún faltan suites completas y lint/build final.
+- No se ejecutó Mongo real ni se hizo validación manual UI/API con sesión ADMIN. No se afirma persistencia real; esas comprobaciones quedan pendientes. Sin publicación/órdenes reales y sin modificación del catálogo público.
+
 ## Etapa 8C.2 — asociación privada de borradores de producto con categorías preliminares (implementación)
 - Base: `main` en `164961853f37f28c704ab514208d960e64c07a04`, tras fast-forward seguro de 8C.1; trabajo en `feature/product-draft-category-links-8c2`.
 - Los schemas y rutas existentes de `catalog_product_drafts` aceptan `category_draft_id` opcional además de `category_id`; ambos no pueden ser no nulos simultáneamente. El repositorio valida categoría demo activa o categoría preliminar `status=draft`, actualiza el par de refs junto al cambiar/quitar asociación y conserva refs al editar solo texto. Documentos legado sin el campo responden con `category_draft_id: null`.

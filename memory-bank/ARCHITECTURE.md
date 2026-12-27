@@ -1,5 +1,11 @@
 # Arquitectura propuesta
 
+## Catálogo privado aprobado — Etapa 8C.3
+- `specs/PIN_CAKES_CATALOG_V1.json` es la fuente controlada para el inventario inicial aprobado (3 categorías, 2 subcategorías, 18 productos; cuatro productos configurables). El importador carga metadata declarada a `catalog_category_drafts`, `catalog_subcategory_drafts` y `catalog_product_drafts`.
+- Importación dry-run por defecto; escritura solo con `--apply` y tras validar `environment=test`, pedidos TEST apagados, URI Mongo loopback plana y base exacta `pin_cakes_catalog_8c3_test`. Preflight evita escritura cuando detecta un conflicto preexistente; la secuencia no es transaccional y una falla de infraestructura durante apply puede dejar estado parcial, reanudable con repetición idempotente.
+- `GET /api/admin/catalog/draft-hierarchy` es lectura ADMIN de jerarquía privada; requiere gate local de borradores y peer loopback. El repositorio/schema allowlistean los campos. `/admin/catalogo` presenta el árbol como privado y no publicado, sin acción de publicación.
+- Sin escrituras a `products`/`categories`, datos de precio/inventario/disponibilidad, habilitación de pedidos, ni ampliación de los payloads manuales de mutación.
+
 ```text
 Público / paneles Next.js App Router (React/JSX, Tailwind local + PostCSS)
                          | (Server Components: fetch no-store)

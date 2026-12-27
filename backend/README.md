@@ -76,6 +76,31 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 - La respuesta incluye `category_draft_id` como ID string o `null`; documentos antiguos sin el campo se serializan como `null`. El dashboard conserva dos selectores diferenciados, carga los nombres de categorías preliminares y rotula claramente cada asociación en las tarjetas.
 - Los borradores de producto permanecen exclusivamente en `catalog_product_drafts`; esta etapa no crea, publica ni modifica documentos de `products` o `categories`. No se agregan endpoints de publicación ni campos comerciales. Las pruebas usan base fake; no se ejecutó integración Mongo real ni una sesión ADMIN manual.
 
+## Estructura privada del catálogo inicial aprobado (Etapa 8C.3)
+
+- El contenido aprobado se mantiene en `specs/PIN_CAKES_CATALOG_V1.json`; el importador `scripts/import_approved_catalog.py` carga exactamente las categorías, subcategorías, productos, alias, descripciones y grupos de opciones allí declarados. No agrega contenido comercial ni deriva opciones para otros productos.
+- `GET /api/admin/catalog/draft-hierarchy` entrega una vista allowlist de documentos `draft` en `catalog_category_drafts`, `catalog_subcategory_drafts` y `catalog_product_drafts`. Requiere ADMIN, `PINCAKES_ADMIN_PRODUCT_DRAFTS_ENABLED=true` con su gate local válido y peer loopback. Errores de persistencia son 503 genérico. El dashboard presenta el árbol como privado/no publicado; no hay acción de publicación.
+- Importación deliberada: desde `backend/`, cargar entorno únicamente en una PowerShell dedicada y confirmar las variables efectivas antes de ejecutar. El comando sin `--apply` solo lee y reporta el plan; `--apply` escribe solo si se valida entorno `test`, `PINCAKES_TEST_ORDER_API_ENABLED=false`, Mongo URI simple de loopback y base exacta `pin_cakes_catalog_8c3_test`.
+
+```powershell
+$env:PINCAKES_ENVIRONMENT='test'
+$env:PINCAKES_TEST_ORDER_API_ENABLED='false'
+$env:PINCAKES_MONGODB_URI='mongodb://127.0.0.1:27017/'
+$env:PINCAKES_MONGODB_DATABASE='pin_cakes_catalog_8c3_test'
+Remove-Item Env:MONGODB_URI,Env:MONGODB_DATABASE -ErrorAction SilentlyContinue
+python -m scripts.import_approved_catalog
+```
+
+Revisar el resumen del dry-run antes de optar explícitamente por persistir:
+
+```powershell
+python -m scripts.import_approved_catalog --apply
+```
+
+- El importador compara todos los `source_id` y contenido esperado antes de insertar; conflicto previo se rechaza sin sobrescribir. Usa índices únicos sparse para identidad del manifiesto, inserción idempotente y recuperación controlada de duplicados concurrentes. No ejecuta `drop_database`, `drop_collection`, ni escribe en `products`/`categories`. Como con cualquier secuencia de escrituras Mongo no transaccional, una falla de infraestructura a mitad del apply puede dejar inserciones parciales; una nueva corrida segura continúa los registros idénticos.
+- Conteo del manifiesto: 3 categorías, 2 subcategorías y 18 productos; no incluye precios, inventario, disponibilidad, imágenes ni datos para pedidos. Cuatro productos poseen grupos de opciones aprobados, en el ámbito exacto declarado por el manifiesto.
+- Las pruebas actuales usan dobles de base de datos y prueban dry-run sin escrituras, conteos, repetición idempotente, conflictos preflight y aislamiento de colecciones. No se ejecutó Mongo real; no tratar los tests fake como evidencia de integración o persistencia real.
+
 ## Validación local ADMIN aislada (Etapa 8A.6)
 
 El workflow siguiente es solo para el navegador local y la base exacta `pin_cakes_admin_8a6_test`. No usar `.env`, una URI remota, `pin_cakes_catalog_demo`, datos personales, ni habilitar pedidos TEST. El helper no modifica el registro público y falla cerrado si no coincide todo el target.

@@ -15,6 +15,7 @@ from app.api.dependencies import (
     require_trusted_origin,
 )
 from app.core.config import validate_admin_product_drafts_configuration
+from app.repositories.admin_catalog_hierarchy import get_private_catalog_hierarchy
 from app.repositories.admin_category_drafts import (
     DuplicateCategoryDraftNameError,
     create_category_draft,
@@ -32,6 +33,7 @@ from app.repositories.admin_product_drafts import (
 )
 from app.repositories.catalog import list_admin_categories, list_admin_products
 from app.schemas.admin_catalog import AdminCatalogPage, AdminCategoryPage
+from app.schemas.admin_catalog_hierarchy import AdminDraftCategoryNode
 from app.schemas.admin_category_drafts import (
     AdminCategoryDraft,
     AdminCategoryDraftCreate,
@@ -122,6 +124,18 @@ async def get_product_drafts(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get("/draft-hierarchy", response_model=list[AdminDraftCategoryNode])
+async def get_admin_draft_hierarchy(
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    database: DatabaseDep,
+) -> list[dict]:
+    try:
+        return await get_private_catalog_hierarchy(database)
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
 
 
 @router.post("/drafts", response_model=AdminProductDraft, status_code=status.HTTP_201_CREATED)

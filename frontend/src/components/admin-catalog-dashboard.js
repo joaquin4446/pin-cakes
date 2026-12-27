@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/auth-context";
-import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "@/lib/admin-catalog-api";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 
 const PAGE_SIZE = 20;
@@ -36,6 +36,8 @@ export default function AdminCatalogDashboard() {
   const [categoriesRetry, setCategoriesRetry] = useState(0);
   const [categoryDraftsState, setCategoryDraftsState] = useState({ status: "loading", items: [], error: null });
   const [categoryDraftsRetry, setCategoryDraftsRetry] = useState(0);
+  const [hierarchyState, setHierarchyState] = useState({ status: "loading", items: [], error: null });
+  const [hierarchyRetry, setHierarchyRetry] = useState(0);
   const [categoryDraftForm, setCategoryDraftForm] = useState({ name: "", description: "" });
   const [editingCategoryDraftId, setEditingCategoryDraftId] = useState(null);
   const [categoryDraftSubmitting, setCategoryDraftSubmitting] = useState(false);
@@ -120,6 +122,16 @@ export default function AdminCatalogDashboard() {
       .catch((error) => { if (current && error?.name !== "AbortError") setCategoryDraftsState({ status: "error", items: [], error, ownerId: userId, retry: categoryDraftsRetry }); });
     return () => { current = false; controller.abort(); };
   }, [categoryDraftsRetry, isAdmin, resource, sessionError, status, userId]);
+
+  useEffect(() => {
+    if (status !== "authenticated" || sessionError || !userId || !isAdmin || resource !== "hierarchy") return undefined;
+    const controller = new AbortController();
+    let current = true;
+    getAdminDraftHierarchy({ signal: controller.signal })
+      .then((items) => { if (current) setHierarchyState({ status: "success", items, error: null, ownerId: userId, retry: hierarchyRetry }); })
+      .catch((error) => { if (current && error?.name !== "AbortError") setHierarchyState({ status: "error", items: [], error, ownerId: userId, retry: hierarchyRetry }); });
+    return () => { current = false; controller.abort(); };
+  }, [hierarchyRetry, isAdmin, resource, sessionError, status, userId]);
 
   const chooseResource = useCallback((nextResource) => {
     if (nextResource === resource) return;
@@ -393,9 +405,17 @@ export default function AdminCatalogDashboard() {
         <button aria-pressed={resource === "categories"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "categories" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("categories")} type="button">Categorías</button>
         <button aria-pressed={resource === "drafts"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "drafts" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("drafts")} type="button">Borradores</button>
         <button aria-pressed={resource === "category-drafts"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "category-drafts" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("category-drafts")} type="button">Categorías preliminares</button>
+        <button aria-pressed={resource === "hierarchy"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "hierarchy" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("hierarchy")} type="button">Estructura privada</button>
       </div>
 
-      {resource === "category-drafts" ? (
+      {resource === "hierarchy" ? (
+        <section aria-label="Estructura privada del catálogo aprobado" aria-live="polite" aria-busy={hierarchyState.status === "loading"}>
+          <p className="mb-4 rounded-2xl border border-amber-900/20 bg-amber-50 p-4 text-sm text-amber-950">Preparación privada · Borradores · No publicado. Esta vista no habilita pedidos ni cambia el catálogo público.</p>
+          {hierarchyState.status === "loading" && <p role="status">Cargando estructura privada…</p>}
+          {hierarchyState.status === "error" && <div role="alert"><p>{getAdminCatalogErrorMessage(hierarchyState.error)}</p><button className="mt-3 underline" onClick={() => { const next = hierarchyRetry + 1; setHierarchyState({ status: "loading", items: [], error: null }); setHierarchyRetry(next); }} type="button">Reintentar</button></div>}
+          {hierarchyState.status === "success" && (hierarchyState.items.length === 0 ? <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">No hay estructura de catálogo privada cargada.</p> : <div className="grid gap-5">{hierarchyState.items.map((category) => <section className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={category.id}><h2 className="font-serif text-2xl font-semibold">{category.name} <span className="text-xs font-sans text-brand-ink/60">· Borrador</span></h2>{category.subcategories.map((subcategory) => <div className="mt-5 border-l-2 border-brand-pink pl-4" key={subcategory.id}><h3 className="font-serif text-xl font-semibold">{subcategory.name} <span className="text-xs font-sans text-brand-ink/60">· Subcategoría preliminar</span></h3><ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{subcategory.products.map((product) => <li className="rounded-2xl bg-brand-pink/10 p-4" key={product.id}><h4 className="font-semibold">{product.name}</h4>{product.aliases.length > 0 && <p className="mt-1 text-sm">También conocido como: {product.aliases.join(", ")}</p>}{product.description && <p className="mt-1 text-sm">{product.description}</p>}{product.option_groups.map((group) => <div className="mt-3 text-sm" key={group.name}><strong>{group.name}:</strong> {group.options.join(", ")}</div>)}<p className="mt-2 text-xs text-brand-ink/60">Borrador · No publicado</p></li>)}</ul></div>)}{category.products.length > 0 && <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{category.products.map((product) => <li className="rounded-2xl bg-brand-pink/10 p-4" key={product.id}><h3 className="font-semibold">{product.name}</h3>{product.aliases.length > 0 && <p className="mt-1 text-sm">También conocido como: {product.aliases.join(", ")}</p>}{product.description && <p className="mt-1 text-sm">{product.description}</p>}{product.option_groups.map((group) => <div className="mt-3 text-sm" key={group.name}><strong>{group.name}:</strong> {group.options.join(", ")}</div>)}<p className="mt-2 text-xs text-brand-ink/60">Borrador · No publicado</p></li>)}</ul>}</section>)}</div>)}
+        </section>
+      ) : resource === "category-drafts" ? (
         <section aria-label="Categorías preliminares privadas" aria-live="polite" aria-busy={categoryDraftsStatus === "loading"}>
           <p className="mb-4 rounded-2xl border border-amber-900/20 bg-amber-50 p-4 text-sm text-amber-950">Preparación privada · Borrador · No publicado. No modifica categorías públicas ni las opciones de los productos.</p>
           <form className="mb-8 grid gap-4 rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" onSubmit={submitCategoryDraft}>

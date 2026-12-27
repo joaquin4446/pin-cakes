@@ -62,6 +62,13 @@ class AdminProductDraftUpdate(BaseModel):
         return self
 
 
+class AdminDraftOptionGroup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    options: list[str]
+
+
 class AdminProductDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -70,6 +77,10 @@ class AdminProductDraft(BaseModel):
     description: str
     category_id: str | None
     category_draft_id: str | None = None
+    subcategory_draft_id: str | None = None
+    aliases: list[str] = Field(default_factory=list)
+    option_groups: list[AdminDraftOptionGroup] = Field(default_factory=list)
+    source_id: str | None = None
     status: Literal["draft"]
     created_at: datetime
     updated_at: datetime

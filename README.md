@@ -17,6 +17,8 @@ La aplicación actual contiene una landing responsive, catálogo demostrativo, f
 
 Etapa 8A incorpora API y dashboard de catálogo para ADMIN en `/admin/catalogo`. Productos y categorías demo siguen siendo de solo lectura; 8A.3 añade borradores privados en `catalog_product_drafts` y 8A.4 permite editarlos sin publicarlos ni escribir en `products`. Crear/listar/editar borradores requiere ADMIN y un gate local apagado por defecto, además de configuración no productiva y Mongo loopback permitido. La gestión de cuentas ADMIN sigue fuera de alcance.
 
+Etapa 8C.3 estructura el inventario inicial aprobado como categorías, subcategorías y productos privados `draft`, visible en la pestaña «Estructura privada» de `/admin/catalogo`. El manifiesto autorizado está en `specs/PIN_CAKES_CATALOG_V1.json`; su importador es dry-run por defecto y solo permite `--apply` contra la base local exacta `pin_cakes_catalog_8c3_test`, con entorno `test`, Mongo loopback y API de pedidos TEST apagada. Solo usa colecciones privadas `catalog_*_drafts`; no publica contenido, habilita pedidos reales ni modifica `products` o `categories`. Ver instrucciones seguras en `backend/README.md`.
+
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito

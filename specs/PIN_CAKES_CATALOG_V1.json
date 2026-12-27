@@ -1,0 +1,88 @@
+{
+  "source": "PIN CAKES — FUENTE APROBADA DEL CATÁLOGO V1",
+  "version": 1,
+  "categories": [
+    {
+      "id": "category-tortas",
+      "name": "Tortas",
+      "subcategories": [
+        {
+          "id": "subcategory-tortas-frias",
+          "name": "Tortas frías",
+          "products": [
+            {"id": "product-imperial", "name": "Imperial", "description": "Torta rellena de frutas"},
+            {"id": "product-tres-leches", "name": "Tres leches"},
+            {"id": "product-quesitorta", "name": "Quesitorta", "aliases": ["torta imposible"]},
+            {"id": "product-brazo-gitano", "name": "Brazo gitano"},
+            {"id": "product-torta-de-parchita", "name": "Torta de parchita"}
+          ]
+        },
+        {
+          "id": "subcategory-ponques-tradicionales",
+          "name": "Ponqués tradicionales",
+          "products": [
+            {
+              "id": "product-vainilla",
+              "name": "Vainilla",
+              "option_groups": [
+                {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+                {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate obscuro", "Buttercream", "Arequipe", "Merengue suizo"]}
+              ]
+            },
+            {
+              "id": "product-chocolate",
+              "name": "Chocolate",
+              "option_groups": [
+                {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+                {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate obscuro", "Buttercream", "Arequipe", "Merengue suizo"]}
+              ]
+            },
+            {
+              "id": "product-marmoleada",
+              "name": "Marmoleada",
+              "option_groups": [
+                {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+                {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate obscuro", "Buttercream", "Arequipe", "Merengue suizo"]}
+              ]
+            },
+            {"id": "product-red-velvet", "name": "Red Velvet"},
+            {"id": "product-torta-de-pina", "name": "Torta de piña"},
+            {"id": "product-torta-de-limon", "name": "Torta de limón"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "category-postres",
+      "name": "Postres",
+      "products": [
+        {
+          "id": "product-galletas-new-york",
+          "name": "Galletas New York",
+          "option_groups": [
+            {"name": "Rellenos", "options": ["Pistacho", "Chocolate blanco", "Chocolate negro"]}
+          ]
+        },
+        {"id": "product-pasta-seca", "name": "Pasta seca"},
+        {"id": "product-quesillo", "name": "Quesillo"},
+        {"id": "product-tartaleta-de-frutas", "name": "Tartaleta de frutas"}
+      ]
+    },
+    {
+      "id": "category-gelatinas",
+      "name": "Gelatinas",
+      "products": [
+        {"id": "product-gelatina-mosaico", "name": "Gelatina Mosaico"},
+        {"id": "product-gelatina-arcoiris", "name": "Gelatina Arcoíris", "aliases": ["gelatina de capas"]},
+        {"id": "product-gelatina-sencilla", "name": "Gelatina sencilla"}
+      ]
+    }
+  ],
+  "expected_counts": {
+    "categories": 3,
+    "subcategories": 2,
+    "products": 18,
+    "products_by_category": {"Tortas": 11, "Postres": 4, "Gelatinas": 3},
+    "customizable_products": 4
+  }
+}
