@@ -69,6 +69,13 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 - Los schemas rechazan propiedades extra; respuestas allowlist contienen solo ID, nombre, descripción, estado y fechas. Nombre duplicado 409; entrada/ID inválidos 422; ID inexistente 404; fallos Mongo 503 genérico. No hay DELETE, publicación, integración con categorías de los formularios de productos ni cambios en el catálogo público.
 - Las pruebas fake cubren auth/gate, Origin/CSRF, contrato, duplicados, edición, errores y aislamiento, pero no verifican un Mongo real. No se creó una cuenta ADMIN ni se repitió el laboratorio de pedidos para esta etapa.
 
+## Asociación privada de borradores de producto y categorías preliminares (Etapa 8C.2)
+
+- `POST/PATCH /api/admin/catalog/drafts...` admiten `category_draft_id` opcional para asociar un borrador de producto a un documento `status=draft` de `catalog_category_drafts`. `category_id` sigue representando solo una categoría demo activa de `categories`; ambas referencias no pueden ser no nulas simultáneamente.
+- Al cambiar de tipo de categoría o quitar la categoría, el repositorio actualiza el par de referencias en una única operación del documento de borrador. Las ediciones de nombre/descripción preservan la asociación existente. IDs inválidos, ausentes o referencias preliminares que no estén en estado `draft` se rechazan antes de persistir el borrador.
+- La respuesta incluye `category_draft_id` como ID string o `null`; documentos antiguos sin el campo se serializan como `null`. El dashboard conserva dos selectores diferenciados, carga los nombres de categorías preliminares y rotula claramente cada asociación en las tarjetas.
+- Los borradores de producto permanecen exclusivamente en `catalog_product_drafts`; esta etapa no crea, publica ni modifica documentos de `products` o `categories`. No se agregan endpoints de publicación ni campos comerciales. Las pruebas usan base fake; no se ejecutó integración Mongo real ni una sesión ADMIN manual.
+
 ## Validación local ADMIN aislada (Etapa 8A.6)
 
 El workflow siguiente es solo para el navegador local y la base exacta `pin_cakes_admin_8a6_test`. No usar `.env`, una URI remota, `pin_cakes_catalog_demo`, datos personales, ni habilitar pedidos TEST. El helper no modifica el registro público y falla cerrado si no coincide todo el target.

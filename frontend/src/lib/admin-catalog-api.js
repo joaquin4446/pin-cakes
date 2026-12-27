@@ -123,11 +123,13 @@ function validateDraft(item) {
     !isRecord(item) || typeof item.id !== "string" || !item.id ||
     typeof item.name !== "string" || typeof item.description !== "string" ||
     !(item.category_id === null || typeof item.category_id === "string") ||
+    !(item.category_draft_id === undefined || item.category_draft_id === null || typeof item.category_draft_id === "string") ||
+    (item.category_id != null && item.category_draft_id != null) ||
     item.status !== "draft" || typeof item.created_at !== "string" || typeof item.updated_at !== "string"
   ) {
     throw new AdminCatalogApiError("El servicio devolvió un borrador no válido.", { kind: "invalid-payload" });
   }
-  return item;
+  return { ...item, category_draft_id: item.category_draft_id ?? null };
 }
 
 function validateCategoryDraft(item) {
@@ -230,7 +232,11 @@ export async function getAdminProductDrafts({ page = 1, pageSize = 20, search = 
 }
 
 export async function createAdminProductDraft(draft, csrfToken) {
-  if (!isRecord(draft) || typeof draft.name !== "string" || typeof draft.description !== "string" || !(draft.category_id === null || typeof draft.category_id === "string")) {
+  if (!isRecord(draft) || Object.keys(draft).some((key) => !["name", "description", "category_id", "category_draft_id"].includes(key)) ||
+    typeof draft.name !== "string" || typeof draft.description !== "string" ||
+    ("category_id" in draft && !(draft.category_id === null || typeof draft.category_id === "string")) ||
+    ("category_draft_id" in draft && !(draft.category_draft_id === null || typeof draft.category_draft_id === "string")) ||
+    (draft.category_id != null && draft.category_draft_id != null)) {
     throw new TypeError("Borrador no válido.");
   }
   let response;
@@ -255,11 +261,13 @@ export async function createAdminProductDraft(draft, csrfToken) {
 
 export async function updateAdminProductDraft(draftId, updates, csrfToken) {
   if (typeof draftId !== "string" || !draftId || !isRecord(updates) ||
-    Object.keys(updates).some((key) => !["name", "description", "category_id"].includes(key)) ||
+    Object.keys(updates).some((key) => !["name", "description", "category_id", "category_draft_id"].includes(key)) ||
     !Object.keys(updates).length ||
     ("name" in updates && typeof updates.name !== "string") ||
     ("description" in updates && typeof updates.description !== "string") ||
-    ("category_id" in updates && !(updates.category_id === null || typeof updates.category_id === "string"))) {
+    ("category_id" in updates && !(updates.category_id === null || typeof updates.category_id === "string")) ||
+    ("category_draft_id" in updates && !(updates.category_draft_id === null || typeof updates.category_draft_id === "string")) ||
+    (updates.category_id != null && updates.category_draft_id != null)) {
     throw new TypeError("Actualización de borrador no válida.");
   }
   let response;

@@ -12,16 +12,23 @@ class AdminProductDraftCreate(BaseModel):
     name: str = Field(min_length=3, max_length=120)
     description: str = Field(default="", max_length=1000)
     category_id: str | None = None
+    category_draft_id: str | None = None
 
     @field_validator("name", "description", mode="before")
     @classmethod
     def trim_text(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("category_id", mode="before")
+    @field_validator("category_id", "category_draft_id", mode="before")
     @classmethod
-    def normalize_category_id(cls, value: object) -> object:
+    def normalize_category_reference(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_category_reference(self) -> AdminProductDraftCreate:
+        if self.category_id is not None and self.category_draft_id is not None:
+            raise ValueError("Only one category reference may be set")
+        return self
 
 
 class AdminProductDraftUpdate(BaseModel):
@@ -30,15 +37,16 @@ class AdminProductDraftUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=3, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     category_id: str | None = None
+    category_draft_id: str | None = None
 
     @field_validator("name", "description", mode="before")
     @classmethod
     def trim_text(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("category_id", mode="before")
+    @field_validator("category_id", "category_draft_id", mode="before")
     @classmethod
-    def normalize_category_id(cls, value: object) -> object:
+    def normalize_category_reference(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
@@ -49,6 +57,8 @@ class AdminProductDraftUpdate(BaseModel):
             raise ValueError("Name cannot be null")
         if "description" in self.model_fields_set and self.description is None:
             raise ValueError("Description cannot be null")
+        if self.category_id is not None and self.category_draft_id is not None:
+            raise ValueError("Only one category reference may be set")
         return self
 
 
@@ -59,6 +69,7 @@ class AdminProductDraft(BaseModel):
     name: str
     description: str
     category_id: str | None
+    category_draft_id: str | None = None
     status: Literal["draft"]
     created_at: datetime
     updated_at: datetime

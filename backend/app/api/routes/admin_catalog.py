@@ -137,21 +137,27 @@ async def post_product_draft(
     require_trusted_origin(request)
     require_csrf(context, csrf_header)
     category_id = None
+    category_draft_id = None
     if payload.category_id is not None:
         if not ObjectId.is_valid(payload.category_id):
             raise HTTPException(status_code=422, detail="Invalid category")
         category_id = ObjectId(payload.category_id)
+    if payload.category_draft_id is not None:
+        if not ObjectId.is_valid(payload.category_draft_id):
+            raise HTTPException(status_code=422, detail="Invalid category draft")
+        category_draft_id = ObjectId(payload.category_draft_id)
     try:
         draft = await create_product_draft(
             database,
             name=payload.name,
             description=payload.description,
             category_id=category_id,
+            category_draft_id=category_draft_id,
         )
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
     if draft is None:
-        raise HTTPException(status_code=422, detail="Invalid category")
+        raise HTTPException(status_code=422, detail="Invalid category reference")
     return serialize_product_draft(draft)
 
 
@@ -172,18 +178,19 @@ async def patch_product_draft(
     require_csrf(context, csrf_header)
 
     updates = payload.model_dump(exclude_unset=True)
-    if "category_id" in updates:
-        category_id = updates["category_id"]
-        if category_id is not None and not ObjectId.is_valid(category_id):
-            raise HTTPException(status_code=422, detail="Invalid category")
-        updates["category_id"] = ObjectId(category_id) if category_id is not None else None
+    for field in ("category_id", "category_draft_id"):
+        if field in updates:
+            category_id = updates[field]
+            if category_id is not None and not ObjectId.is_valid(category_id):
+                raise HTTPException(status_code=422, detail="Invalid category reference")
+            updates[field] = ObjectId(category_id) if category_id is not None else None
 
     try:
         draft = await update_product_draft(
             database, draft_id=ObjectId(draft_id), updates=updates
         )
     except InvalidDraftCategoryError as exc:
-        raise HTTPException(status_code=422, detail="Invalid category") from exc
+        raise HTTPException(status_code=422, detail="Invalid category reference") from exc
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
     if draft is None:

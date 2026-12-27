@@ -26,6 +26,14 @@
 
 # Progreso
 
+## Etapa 8C.2 — asociación privada de borradores de producto con categorías preliminares (implementación)
+- Base: `main` en `164961853f37f28c704ab514208d960e64c07a04`, tras fast-forward seguro de 8C.1; trabajo en `feature/product-draft-category-links-8c2`.
+- Los schemas y rutas existentes de `catalog_product_drafts` aceptan `category_draft_id` opcional además de `category_id`; ambos no pueden ser no nulos simultáneamente. El repositorio valida categoría demo activa o categoría preliminar `status=draft`, actualiza el par de refs junto al cambiar/quitar asociación y conserva refs al editar solo texto. Documentos legado sin el campo responden con `category_draft_id: null`.
+- Dashboard muestra selectores separados para categorías demostrativas y preliminares; lista nombres, conserva asociación durante edición textual y etiqueta el tipo/nombre en cada tarjeta. El cliente frontend normaliza respuestas antiguas y rechaza referencias simultáneas.
+- Persistencia restringida a `catalog_product_drafts`. La etapa no escribe `products` ni `categories`, no publica y no agrega precio, comercio, inventario, pago, pedido real ni gestión de usuarios.
+- Validación automatizada: backend `pytest -q` (161 passed), Ruff `check app tests scripts` limpio, `pip check` sin requisitos rotos; frontend `npm test` (65 passed), ESLint limpio y `npm run build` exitoso. `git diff --check` también pasó tras los cambios.
+- Las pruebas backend usan base fake; no se ejecutó integración Mongo real ni sesión ADMIN manual. No se presentan como comprobación de persistencia real. Pendientes auditoría final, commit y push normal de la rama, con verificación de SHA remoto y árbol limpio.
+
 ## Etapa 8A.6 — workflow local ADMIN aislado (completada e integrada en `main`)
 - Base: `main` actualizado por fast-forward con 8A.5; rama `feature/local-admin-validation-8a6` publicada y luego integrada por fast-forward a `main`. Commit `1021cd19e1a3251dfc18c8ef5f957b564b17a4c6` (`test: add isolated local admin validation workflow`) confirmado en `origin/main`. No se cambiaron defaults de flags ni `.env`; servicios TEST solo en loopback y pedidos TEST apagados durante la prueba.
 - Se agregan `backend/scripts/manage_admin_validation_user.py` (prepare/cleanup exactos y fail-closed), `backend/scripts/verify_admin_validation_products.py` (fingerprint BSON) y pruebas específicas. La cuenta y categoría sintéticas llevan run marker; cleanup solo borra borradores `draft` con prefijo exacto, sesiones propias, cuenta/categoría marcadas; no borra base/colecciones ni toca `products`.

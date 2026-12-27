@@ -274,6 +274,43 @@ test("actualiza un borrador con PATCH, cookie, CSRF, no-store y payload estricto
   await assert.rejects(updateAdminProductDraft(draft.id, { status: "published" }, "csrf"), TypeError);
 });
 
+test("product drafts admiten asociación preliminar exclusiva y mantienen compatibilidad de lectura antigua", async () => {
+  const draft = {
+    id: "65abcdef0123456789abcdef", name: "Seasonal cake", description: "Idea",
+    category_id: null, category_draft_id: "65abcdef0123456789abcdee", status: "draft",
+    created_at: "2026-02-01T12:00:00Z", updated_at: "2026-02-01T12:00:00Z",
+  };
+  let call;
+  await withMockedFetch(async (url, options) => {
+    call = { url: String(url), options };
+    return Response.json(draft, { status: 201 });
+  }, async () => {
+    const created = await createAdminProductDraft({
+      name: draft.name, description: draft.description, category_id: null, category_draft_id: draft.category_draft_id,
+    }, "csrf-secret");
+    assert.equal(created.category_draft_id, draft.category_draft_id);
+  });
+  assert.equal(call.options.method, "POST");
+  assert.deepEqual(JSON.parse(call.options.body), {
+    name: draft.name, description: draft.description, category_id: null, category_draft_id: draft.category_draft_id,
+  });
+
+  await withMockedFetch(async () => Response.json({ ...draft, category_id: "65abcdef0123456789abcddd", category_draft_id: null }), async () => {
+    const changed = await updateAdminProductDraft(draft.id, {
+      category_id: "65abcdef0123456789abcddd", category_draft_id: null,
+    }, "csrf-secret");
+    assert.equal(changed.category_draft_id, null);
+  });
+  await assert.rejects(createAdminProductDraft({ name: "Invalid", description: "", category_id: "demo", category_draft_id: "private" }, "csrf"), TypeError);
+  await assert.rejects(updateAdminProductDraft(draft.id, { category_id: "demo", category_draft_id: "private" }, "csrf"), TypeError);
+
+  const legacy = { ...draft };
+  delete legacy.category_draft_id;
+  await withMockedFetch(async () => Response.json({ items: [legacy], total: 1, page: 1, page_size: 20 }), async () => {
+    assert.equal((await getAdminProductDrafts()).items[0].category_draft_id, null);
+  });
+});
+
 test("elimina borrador con DELETE y solo acepta HTTP 204", async () => {
   let call;
   const id = "65abcdef0123456789abcdef";
@@ -303,13 +340,17 @@ test("el dashboard vuelve a cargar borradores tras cambiar la pestaña y conserv
   const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
   assert.match(source, /resource !== "drafts"\) return undefined/);
   assert.match(source, /Conservamos el contenido del formulario/);
-  assert.match(source, /setDraftForm\(\{ name: "", description: "", category_id: "" \}\)/);
+  assert.match(source, /setDraftForm\(\{ name: "", description: "", category_id: "", category_draft_id: "" \}\)/);
   assert.match(source, /updateAdminProductDraft\(editingDraftId, update, csrfToken\)/);
   assert.match(source, /function cancelDraftEdit\(\)/);
   assert.match(source, /onClick=\{cancelDraftEdit\}/);
   assert.match(source, /Borrador actualizado\./);
-  assert.match(source, /Categoría \(opcional\)/);
+  assert.match(source, /Categoría demostrativa \(opcional\)/);
+  assert.match(source, /Categoría preliminar \(opcional\)/);
+  assert.match(source, /Categoría preliminar: \$\{categoryDrafts\.find/);
+  assert.match(source, /update\.category_draft_id = draftForm\.category_draft_id \|\| null/);
   assert.match(source, /getAdminActiveCategories\(\{ signal: controller\.signal \}\)/);
+  assert.match(source, /!\["category-drafts", "drafts"\]\.includes\(resource\)/);
   assert.match(source, /getAdminProductDrafts\(\{ page: draftPage, pageSize: PAGE_SIZE, search: draftSearchTerm, signal: controller\.signal \}\)/);
   assert.match(source, /Buscar borradores por nombre/);
   assert.match(source, /Paginación de borradores/);

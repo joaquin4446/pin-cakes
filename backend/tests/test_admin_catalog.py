@@ -120,6 +120,7 @@ def _draft(name: str, created_at: datetime, *, draft_id: ObjectId | None = None)
         "name": name,
         "description": "Private synthetic idea",
         "category_id": None,
+        "category_draft_id": None,
         "status": "draft",
         "created_at": created_at,
         "updated_at": created_at,
@@ -402,7 +403,8 @@ def test_admin_product_drafts_are_private_and_separate_from_public_products() ->
     assert result["description"] == "Private idea"
     assert result["category_id"] == str(category["_id"])
     assert result["status"] == "draft"
-    assert set(result) == {"id", "name", "description", "category_id", "status", "created_at", "updated_at"}
+    assert result["category_draft_id"] is None
+    assert set(result) == {"id", "name", "description", "category_id", "category_draft_id", "status", "created_at", "updated_at"}
     assert listed.status_code == 200 and listed.json()["total"] == 1
     assert len(database["catalog_product_drafts"].documents) == 1
     assert len(database["products"].documents) == 1
@@ -538,6 +540,7 @@ def test_admin_product_draft_patch_updates_only_private_draft_and_preserves_iden
     assert result["name"] == "Updated cake"
     assert result["description"] == "Updated idea"
     assert result["category_id"] == str(category["_id"])
+    assert result["category_draft_id"] is None
     assert result["status"] == "draft"
     assert persisted.json()["items"][0] == result
     assert len(database["catalog_product_drafts"].documents) == 1
@@ -572,6 +575,117 @@ def test_admin_product_draft_patch_validation_and_missing_ids_do_not_modify_draf
     assert null_name.status_code == 422
     assert database["catalog_product_drafts"].documents[0] == original
     assert database["products"].documents == []
+
+
+def test_product_drafts_link_private_category_drafts_exclusively_and_switch_or_clear_links() -> None:
+    demo_category = _category("tortas")
+    private_category = {
+        "_id": ObjectId(), "name": "Pasteles de temporada", "description": "Idea",
+        "status": "draft", "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC),
+    }
+    public_product = _product("Unchanged public product")
+    database = Database(products=[public_product], categories=[demo_category])
+    database["catalog_category_drafts"].documents.append(private_category)
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        created = client.post(
+            "/api/admin/catalog/drafts",
+            json={"name": "Private seasonal cake", "category_draft_id": str(private_category["_id"])},
+            headers=headers,
+        )
+        invalid = client.post(
+            "/api/admin/catalog/drafts",
+            json={"name": "Invalid category draft", "category_draft_id": "invalid"},
+            headers=headers,
+        )
+        missing = client.post(
+            "/api/admin/catalog/drafts",
+            json={"name": "Missing category draft", "category_draft_id": str(ObjectId())},
+            headers=headers,
+        )
+        both = client.post(
+            "/api/admin/catalog/drafts",
+            json={"name": "Two references", "category_id": str(demo_category["_id"]), "category_draft_id": str(private_category["_id"])},
+            headers=headers,
+        )
+        draft_id = created.json()["id"]
+        switched_demo = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"category_id": str(demo_category["_id"]), "category_draft_id": None}, headers=headers,
+        )
+        switched_private = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"category_id": None, "category_draft_id": str(private_category["_id"])}, headers=headers,
+        )
+        text_only = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}", json={"name": "Renamed private cake"}, headers=headers,
+        )
+        cleared = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"category_id": None, "category_draft_id": None}, headers=headers,
+        )
+
+    assert created.status_code == 201
+    assert created.json()["category_id"] is None
+    assert created.json()["category_draft_id"] == str(private_category["_id"])
+    assert invalid.status_code == 422
+    assert missing.status_code == 422
+    assert both.status_code == 422
+    assert switched_demo.status_code == 200
+    assert switched_demo.json()["category_id"] == str(demo_category["_id"])
+    assert switched_demo.json()["category_draft_id"] is None
+    assert switched_private.status_code == 200
+    assert switched_private.json()["category_id"] is None
+    assert switched_private.json()["category_draft_id"] == str(private_category["_id"])
+    assert text_only.status_code == 200
+    assert text_only.json()["category_draft_id"] == str(private_category["_id"])
+    assert cleared.status_code == 200
+    assert cleared.json()["category_id"] is None and cleared.json()["category_draft_id"] is None
+    assert len(database["catalog_product_drafts"].documents) == 1
+    assert database["catalog_product_drafts"].documents[0]["category_id"] is None
+    assert database["catalog_product_drafts"].documents[0]["category_draft_id"] is None
+    assert database["catalog_category_drafts"].documents == [private_category]
+    assert database["products"].documents == [public_product]
+    assert database["categories"].documents == [demo_category]
+
+
+def test_product_draft_patch_rejects_two_category_refs_and_non_draft_category_without_mutation() -> None:
+    demo_category = _category("tortas")
+    inactive_private_category = {
+        "_id": ObjectId(), "name": "Already used", "description": "", "status": "archived",
+        "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC),
+    }
+    database = Database(categories=[demo_category])
+    database["catalog_category_drafts"].documents.append(inactive_private_category)
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        created = client.post("/api/admin/catalog/drafts", json={"name": "Original"}, headers=headers)
+        draft_id = created.json()["id"]
+        original = database["catalog_product_drafts"].documents[0].copy()
+        both = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"category_id": str(demo_category["_id"]), "category_draft_id": str(inactive_private_category["_id"])},
+            headers=headers,
+        )
+        archived = client.patch(
+            f"/api/admin/catalog/drafts/{draft_id}",
+            json={"category_draft_id": str(inactive_private_category["_id"])}, headers=headers,
+        )
+    assert both.status_code == 422
+    assert archived.status_code == 422
+    assert database["catalog_product_drafts"].documents[0] == original
+
+
+def test_legacy_product_draft_without_category_draft_id_serializes_as_null() -> None:
+    legacy = _draft("Legacy draft", datetime.now(UTC))
+    del legacy["category_draft_id"]
+    database = Database()
+    database["catalog_product_drafts"].documents.append(legacy)
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        response = client.get("/api/admin/catalog/drafts")
+    assert response.status_code == 200
+    assert response.json()["items"][0]["category_draft_id"] is None
 
 
 def test_admin_product_draft_patch_roles_origin_csrf_and_gate_are_enforced() -> None:
