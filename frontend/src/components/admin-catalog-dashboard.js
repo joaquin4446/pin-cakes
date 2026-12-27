@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/auth-context";
-import { AdminCatalogApiError, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminProductDraft } from "@/lib/admin-catalog-api";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 
 const PAGE_SIZE = 20;
@@ -34,6 +34,13 @@ export default function AdminCatalogDashboard() {
   const [draftError, setDraftError] = useState(null);
   const [categoriesState, setCategoriesState] = useState({ status: "loading", items: [], error: null });
   const [categoriesRetry, setCategoriesRetry] = useState(0);
+  const [categoryDraftsState, setCategoryDraftsState] = useState({ status: "loading", items: [], error: null });
+  const [categoryDraftsRetry, setCategoryDraftsRetry] = useState(0);
+  const [categoryDraftForm, setCategoryDraftForm] = useState({ name: "", description: "" });
+  const [editingCategoryDraftId, setEditingCategoryDraftId] = useState(null);
+  const [categoryDraftSubmitting, setCategoryDraftSubmitting] = useState(false);
+  const [categoryDraftSuccess, setCategoryDraftSuccess] = useState("");
+  const [categoryDraftError, setCategoryDraftError] = useState(null);
   const [deletingDraftId, setDeletingDraftId] = useState(null);
   const [deletingDraftOwnerId, setDeletingDraftOwnerId] = useState(null);
   const [deleteSubmittingState, setDeleteSubmittingState] = useState({ ownerId: null, active: false });
@@ -58,6 +65,10 @@ export default function AdminCatalogDashboard() {
     deleteInFlight.current = null;
     deleteOwnerId.current = userId || null;
     deleteTriggerRef.current = null;
+    setEditingCategoryDraftId(null);
+    setCategoryDraftForm({ name: "", description: "" });
+    setCategoryDraftError(null);
+    setCategoryDraftSuccess("");
   }, [userId]);
 
   useEffect(() => {
@@ -100,6 +111,16 @@ export default function AdminCatalogDashboard() {
     return () => { current = false; controller.abort(); };
   }, [categoriesRetry, isAdmin, resource, sessionError, status, userId]);
 
+  useEffect(() => {
+    if (status !== "authenticated" || sessionError || !userId || !isAdmin || resource !== "category-drafts") return undefined;
+    const controller = new AbortController();
+    let current = true;
+    getAdminCategoryDrafts({ signal: controller.signal })
+      .then((items) => { if (current) setCategoryDraftsState({ status: "success", items, error: null, ownerId: userId, retry: categoryDraftsRetry }); })
+      .catch((error) => { if (current && error?.name !== "AbortError") setCategoryDraftsState({ status: "error", items: [], error, ownerId: userId, retry: categoryDraftsRetry }); });
+    return () => { current = false; controller.abort(); };
+  }, [categoryDraftsRetry, isAdmin, resource, sessionError, status, userId]);
+
   const chooseResource = useCallback((nextResource) => {
     if (nextResource === resource) return;
     setResource(nextResource);
@@ -108,7 +129,14 @@ export default function AdminCatalogDashboard() {
       setDraftState({ status: "loading", data: null, error: null, ownerId: userId, retry: draftRetry });
       setCategoriesState({ status: "loading", items: [], error: null, ownerId: userId, retry: categoriesRetry });
     }
-  }, [categoriesRetry, draftRetry, resource, userId]);
+    if (nextResource === "category-drafts") setCategoryDraftsState({ status: "loading", items: [], error: null, ownerId: userId, retry: categoryDraftsRetry });
+  }, [categoriesRetry, categoryDraftsRetry, draftRetry, resource, userId]);
+
+  const retryCategoryDrafts = useCallback(() => {
+    const nextRetry = categoryDraftsRetry + 1;
+    setCategoryDraftsState({ status: "loading", items: [], error: null, ownerId: userId, retry: nextRetry });
+    setCategoryDraftsRetry(nextRetry);
+  }, [categoryDraftsRetry, userId]);
 
   const retryDrafts = useCallback(() => {
     const nextRetry = draftRetry + 1;
@@ -202,6 +230,9 @@ export default function AdminCatalogDashboard() {
   const categoriesMatch = categoriesState.ownerId === userId && categoriesState.retry === categoriesRetry;
   const categoriesStatus = categoriesMatch ? categoriesState.status : "loading";
   const activeCategories = categoriesMatch ? categoriesState.items : [];
+  const categoryDraftsMatch = categoryDraftsState.ownerId === userId && categoryDraftsState.retry === categoryDraftsRetry;
+  const categoryDraftsStatus = categoryDraftsMatch ? categoryDraftsState.status : "loading";
+  const categoryDrafts = categoryDraftsMatch ? categoryDraftsState.items : [];
 
   function beginDraftEdit(draft) {
     setEditingDraftId(draft.id);
@@ -218,6 +249,46 @@ export default function AdminCatalogDashboard() {
     setDraftForm({ name: "", description: "", category_id: "" });
     setDraftError(null);
     setDraftSuccess(false);
+  }
+
+  function cancelCategoryDraftEdit() {
+    setEditingCategoryDraftId(null);
+    setCategoryDraftForm({ name: "", description: "" });
+    setCategoryDraftError(null);
+    setCategoryDraftSuccess("");
+  }
+
+  async function submitCategoryDraft(event) {
+    event.preventDefault();
+    setCategoryDraftError(null);
+    setCategoryDraftSuccess("");
+    const name = categoryDraftForm.name.trim().replace(/\s+/g, " ");
+    const description = categoryDraftForm.description.trim();
+    if (name.length < 3 || name.length > 80) {
+      setCategoryDraftError("El nombre debe tener entre 3 y 80 caracteres.");
+      return;
+    }
+    if (description.length > 300) {
+      setCategoryDraftError("La descripción no puede superar 300 caracteres.");
+      return;
+    }
+    setCategoryDraftSubmitting(true);
+    try {
+      if (editingCategoryDraftId) {
+        await updateAdminCategoryDraft(editingCategoryDraftId, { name, description }, csrfToken);
+      } else {
+        await createAdminCategoryDraft({ name, description }, csrfToken);
+      }
+      const wasEditing = Boolean(editingCategoryDraftId);
+      setEditingCategoryDraftId(null);
+      setCategoryDraftForm({ name: "", description: "" });
+      setCategoryDraftSuccess(wasEditing ? "Categoría preliminar actualizada. Sigue privada y sin publicar." : "Categoría preliminar guardada. Sigue privada y sin publicar.");
+      retryCategoryDrafts();
+    } catch (error) {
+      setCategoryDraftError(error instanceof AdminCatalogApiError ? getAdminCatalogErrorMessage(error) : "No fue posible guardar la categoría preliminar. Conservamos el contenido del formulario.");
+    } finally {
+      setCategoryDraftSubmitting(false);
+    }
   }
 
   async function submitDraft(event) {
@@ -315,9 +386,32 @@ export default function AdminCatalogDashboard() {
         <button aria-pressed={resource === "products"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "products" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("products")} type="button">Productos</button>
         <button aria-pressed={resource === "categories"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "categories" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("categories")} type="button">Categorías</button>
         <button aria-pressed={resource === "drafts"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "drafts" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("drafts")} type="button">Borradores</button>
+        <button aria-pressed={resource === "category-drafts"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "category-drafts" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("category-drafts")} type="button">Categorías preliminares</button>
       </div>
 
-      {resource === "drafts" ? (
+      {resource === "category-drafts" ? (
+        <section aria-label="Categorías preliminares privadas" aria-live="polite" aria-busy={categoryDraftsStatus === "loading"}>
+          <p className="mb-4 rounded-2xl border border-amber-900/20 bg-amber-50 p-4 text-sm text-amber-950">Preparación privada · Borrador · No publicado. No modifica categorías públicas ni las opciones de los productos.</p>
+          <form className="mb-8 grid gap-4 rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" onSubmit={submitCategoryDraft}>
+            <h2 className="font-serif text-2xl font-semibold text-brand-ink">{editingCategoryDraftId ? "Editar categoría preliminar" : "Crear categoría preliminar"}</h2>
+            <label className="grid gap-1 text-sm font-semibold">Nombre
+              <input className="min-h-11 rounded-xl border border-brand-ink/20 px-3 font-normal" name="category-draft-name" autoComplete="off" required minLength={3} maxLength={80} value={categoryDraftForm.name} onChange={(event) => setCategoryDraftForm((form) => ({ ...form, name: event.target.value }))} disabled={categoryDraftSubmitting} />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Descripción (opcional)
+              <textarea className="min-h-24 rounded-xl border border-brand-ink/20 px-3 py-2 font-normal" name="category-draft-description" maxLength={300} value={categoryDraftForm.description} onChange={(event) => setCategoryDraftForm((form) => ({ ...form, description: event.target.value }))} disabled={categoryDraftSubmitting} />
+            </label>
+            {categoryDraftError && <p className="text-sm text-rose-900" role="alert">{categoryDraftError}</p>}
+            {categoryDraftSuccess && <p className="text-sm text-emerald-900" role="status">{categoryDraftSuccess}</p>}
+            <div className="flex flex-wrap gap-3">
+              <button className="button-primary min-h-11 disabled:opacity-50" disabled={categoryDraftSubmitting} type="submit">{categoryDraftSubmitting ? "Guardando…" : editingCategoryDraftId ? "Guardar cambios" : "Guardar borrador"}</button>
+              {(editingCategoryDraftId || categoryDraftForm.name || categoryDraftForm.description) && <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold" disabled={categoryDraftSubmitting} onClick={cancelCategoryDraftEdit} type="button">Cancelar</button>}
+            </div>
+          </form>
+          {categoryDraftsStatus === "loading" && <p role="status">Cargando categorías preliminares…</p>}
+          {categoryDraftsStatus === "error" && <div role="alert"><p>{getAdminCatalogErrorMessage(categoryDraftsState.error)}</p><button className="mt-3 underline" onClick={retryCategoryDrafts} type="button">Reintentar</button></div>}
+          {categoryDraftsStatus === "success" && (categoryDrafts.length === 0 ? <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">Todavía no hay categorías preliminares privadas.</p> : <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{categoryDrafts.map((categoryDraft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={categoryDraft.id}><h3 className="font-serif text-xl font-semibold">{categoryDraft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{categoryDraft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">Borrador · No publicado</p><button className="mt-4 min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold" disabled={categoryDraftSubmitting} onClick={() => { setEditingCategoryDraftId(categoryDraft.id); setCategoryDraftForm({ name: categoryDraft.name, description: categoryDraft.description }); setCategoryDraftError(null); setCategoryDraftSuccess(""); }} type="button">Editar</button></li>)}</ul>)}
+        </section>
+      ) : resource === "drafts" ? (
         <section aria-label="Borradores privados" aria-live="polite" aria-busy={draftsStatus === "loading"}>
           {deleteSuccess && <p className="mb-4 text-sm text-emerald-900" role="status">{deleteSuccess}</p>}
           {deleteError && <p className="mb-4 text-sm text-rose-900" role="alert">{deleteError}</p>}

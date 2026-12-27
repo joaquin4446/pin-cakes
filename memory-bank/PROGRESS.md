@@ -1,3 +1,11 @@
+# Etapa 8C.1 — Preparación privada de categorías
+
+- Implementación en `feature/private-category-drafts-8c1`, basada en 8B.2 ya integrado en `main`.
+- Backend: colección independiente `catalog_category_drafts`; GET/POST/PATCH privados, ADMIN activo, gate loopback de borradores, Origin/CSRF en escrituras, schemas estrictos y respuesta allowlist. Nombre normalizado (espacios y `casefold`) con índice único; conflicto 409. No se escribe en catálogo público ni se publica.
+- Frontend: sección independiente «Categorías preliminares» en `/admin/catalogo`, con lectura/creación/edición/cancelación y estados accesibles; no altera opciones demo de borradores de producto.
+- Validación final: `pytest` backend 158 aprobadas; Ruff sin hallazgos; `pip check` sin dependencias rotas; `npm test` frontend 64 aprobadas; `npm run lint` y `npm run build` satisfactorios. La prueba Mongo real no se ejecutó.
+- No se creó una cuenta ADMIN ni se repitieron pruebas históricas del laboratorio de pedidos. Los fakes no acreditan integración con Mongo real.
+
 ### Etapa 8B.1 — inicio del panel ADMIN
 
 - Implementado `/admin` como home privada del panel, con conteos reales de productos demostrativos, categorías demostrativas y borradores privados desde los endpoints administrativos existentes. Se usan páginas de tamaño 1 para obtener `total` del catálogo; los borradores conservan el contrato existente. Incluye carga, estado vacío, error/reintento y aviso de entorno demo; no representa ventas, pedidos ni ingresos.

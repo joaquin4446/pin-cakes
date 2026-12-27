@@ -130,6 +130,72 @@ function validateDraft(item) {
   return item;
 }
 
+function validateCategoryDraft(item) {
+  if (
+    !isRecord(item) || typeof item.id !== "string" || !item.id ||
+    typeof item.name !== "string" || !item.name || typeof item.description !== "string" ||
+    item.status !== "draft" || typeof item.created_at !== "string" || Number.isNaN(Date.parse(item.created_at)) ||
+    typeof item.updated_at !== "string" || Number.isNaN(Date.parse(item.updated_at)) ||
+    Object.keys(item).some((key) => !["id", "name", "description", "status", "created_at", "updated_at"].includes(key))
+  ) {
+    throw new AdminCatalogApiError("El servicio devolvió una categoría preliminar no válida.", { kind: "invalid-payload" });
+  }
+  return item;
+}
+
+async function categoryDraftRequest(path, { method = "GET", payload, csrfToken, signal } = {}) {
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/category-drafts${path}`, {
+      method,
+      headers: {
+        Accept: "application/json",
+        ...(payload ? { "Content-Type": "application/json" } : {}),
+        ...(method === "POST" || method === "PATCH" ? { "X-CSRF-Token": csrfToken || "" } : {}),
+      },
+      credentials: "include",
+      cache: "no-store",
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  let result;
+  try { result = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  if (method === "GET") {
+    if (!Array.isArray(result)) throw new AdminCatalogApiError("La lista de categorías preliminares no es válida.", { kind: "invalid-payload" });
+    return result.map(validateCategoryDraft);
+  }
+  return validateCategoryDraft(result);
+}
+
+export async function getAdminCategoryDrafts({ signal } = {}) {
+  return categoryDraftRequest("", { signal });
+}
+
+export async function createAdminCategoryDraft(draft, csrfToken) {
+  if (!isRecord(draft) || Object.keys(draft).some((key) => !["name", "description"].includes(key)) ||
+    typeof draft.name !== "string" || typeof draft.description !== "string") {
+    throw new TypeError("Categoría preliminar no válida.");
+  }
+  return categoryDraftRequest("", { method: "POST", payload: draft, csrfToken });
+}
+
+export async function updateAdminCategoryDraft(draftId, updates, csrfToken) {
+  if (typeof draftId !== "string" || !draftId || !isRecord(updates) || !Object.keys(updates).length ||
+    Object.keys(updates).some((key) => !["name", "description"].includes(key)) ||
+    ("name" in updates && typeof updates.name !== "string") ||
+    ("description" in updates && typeof updates.description !== "string")) {
+    throw new TypeError("Actualización de categoría preliminar no válida.");
+  }
+  return categoryDraftRequest(`/${encodeURIComponent(draftId)}`, { method: "PATCH", payload: updates, csrfToken });
+}
+
 export async function getAdminProductDrafts({ page = 1, pageSize = 20, search = "", signal } = {}) {
   const normalizedSearch = typeof search === "string" ? search.trim() : "";
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || normalizedSearch.length > 80) {
@@ -239,7 +305,7 @@ export async function deleteAdminProductDraft(draftId, csrfToken) {
 }
 
 function makeHttpError(status) {
-  const kind = status === 401 ? "unauthorized" : status === 403 ? "forbidden" : status === 422 ? "invalid-request" : status === 503 ? "unavailable" : "http";
+  const kind = status === 401 ? "unauthorized" : status === 403 ? "forbidden" : status === 409 ? "conflict" : status === 422 ? "invalid-request" : status === 503 ? "unavailable" : "http";
   return new AdminCatalogApiError("No fue posible completar la solicitud de catálogo.", { status, kind });
 }
 
@@ -247,6 +313,7 @@ export function getAdminCatalogErrorMessage(error) {
   if (!(error instanceof AdminCatalogApiError)) return "No fue posible cargar el catálogo administrativo.";
   if (error.kind === "unauthorized") return "La sesión ya no está activa. Inicia sesión nuevamente para continuar.";
   if (error.kind === "forbidden") return "Esta cuenta no tiene permiso para completar esta operación administrativa.";
+  if (error.kind === "conflict") return "Ya existe una categoría preliminar con ese nombre. Cambia el nombre e inténtalo de nuevo.";
   if (error.kind === "invalid-request") return "La consulta o solicitud administrativa no fue aceptada. Revisa los datos e inténtalo de nuevo.";
   if (error.kind === "unavailable") return "El servicio administrativo no está disponible temporalmente. Inténtalo de nuevo.";
   if (error.kind === "network") return "No se pudo conectar con el servicio. Comprueba la conexión e inténtalo de nuevo.";

@@ -62,6 +62,13 @@ Cuando Mongo no esté disponible, el catálogo responde 503 genérico. `/api/hea
 - Validación automatizada: `backend/tests/test_admin_catalog.py` cubre el contrato, autenticación/CSRF/Origin/gate, allowlist, timestamps, privacidad y ausencia de mutación pública. La prueba fake no es integración Mongo.
 - En esta etapa no se creó ni promovió ADMIN y no se realizó validación manual con sesión ADMIN real ni Mongo real; permanece pendiente hasta disponer de una sesión ya autorizada y una base local segura.
 
+## Preparación privada de categorías (Etapa 8C.1)
+
+- `GET /api/admin/catalog/category-drafts` lista categorías preliminares privadas; `POST` crea y `PATCH /api/admin/catalog/category-drafts/{draft_id}` edita nombre y descripción. Requieren ADMIN activo y el mismo gate seguro de borradores locales de productos (configuración development/test validada y peer loopback); POST/PATCH también exigen Origin confiable y CSRF.
+- Los documentos se escriben únicamente en `catalog_category_drafts`, independiente de `categories`, `products` y `catalog_product_drafts`. El servidor fija `status=draft` y fechas UTC; nombre de 3–80 caracteres y descripción opcional de hasta 300. Los nombres se recortan/colapsan espacios y se comparan con `casefold`; un índice Mongo único sobre la clave privada normalizada hace atómica la unicidad y los conflictos responden 409. La clave normalizada nunca se devuelve.
+- Los schemas rechazan propiedades extra; respuestas allowlist contienen solo ID, nombre, descripción, estado y fechas. Nombre duplicado 409; entrada/ID inválidos 422; ID inexistente 404; fallos Mongo 503 genérico. No hay DELETE, publicación, integración con categorías de los formularios de productos ni cambios en el catálogo público.
+- Las pruebas fake cubren auth/gate, Origin/CSRF, contrato, duplicados, edición, errores y aislamiento, pero no verifican un Mongo real. No se creó una cuenta ADMIN ni se repitió el laboratorio de pedidos para esta etapa.
+
 ## Validación local ADMIN aislada (Etapa 8A.6)
 
 El workflow siguiente es solo para el navegador local y la base exacta `pin_cakes_admin_8a6_test`. No usar `.env`, una URI remota, `pin_cakes_catalog_demo`, datos personales, ni habilitar pedidos TEST. El helper no modifica el registro público y falla cerrado si no coincide todo el target.

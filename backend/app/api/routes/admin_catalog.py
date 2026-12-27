@@ -15,6 +15,13 @@ from app.api.dependencies import (
     require_trusted_origin,
 )
 from app.core.config import validate_admin_product_drafts_configuration
+from app.repositories.admin_category_drafts import (
+    DuplicateCategoryDraftNameError,
+    create_category_draft,
+    list_category_drafts,
+    serialize_category_draft,
+    update_category_draft,
+)
 from app.repositories.admin_product_drafts import (
     InvalidDraftCategoryError,
     create_product_draft,
@@ -25,6 +32,11 @@ from app.repositories.admin_product_drafts import (
 )
 from app.repositories.catalog import list_admin_categories, list_admin_products
 from app.schemas.admin_catalog import AdminCatalogPage, AdminCategoryPage
+from app.schemas.admin_category_drafts import (
+    AdminCategoryDraft,
+    AdminCategoryDraftCreate,
+    AdminCategoryDraftUpdate,
+)
 from app.schemas.admin_product_drafts import (
     AdminProductDraft,
     AdminProductDraftCreate,
@@ -199,6 +211,75 @@ async def delete_admin_product_draft(
         raise _database_unavailable() from exc
     if not deleted:
         raise HTTPException(status_code=404, detail="Draft not found")
+
+
+@router.get("/category-drafts", response_model=list[AdminCategoryDraft])
+async def get_category_drafts(
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    database: DatabaseDep,
+) -> list[dict]:
+    try:
+        documents = await list_category_drafts(database)
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    return [serialize_category_draft(document) for document in documents]
+
+
+@router.post(
+    "/category-drafts",
+    response_model=AdminCategoryDraft,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_category_draft(
+    payload: AdminCategoryDraftCreate,
+    request: Request,
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    context: AuthContextDep,
+    database: DatabaseDep,
+    csrf_header: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> dict:
+    require_trusted_origin(request)
+    require_csrf(context, csrf_header)
+    try:
+        document = await create_category_draft(
+            database, name=payload.name, description=payload.description
+        )
+    except DuplicateCategoryDraftNameError as exc:
+        raise HTTPException(status_code=409, detail="Category draft name already exists") from exc
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    return serialize_category_draft(document)
+
+
+@router.patch("/category-drafts/{draft_id}", response_model=AdminCategoryDraft)
+async def patch_category_draft(
+    draft_id: str,
+    payload: AdminCategoryDraftUpdate,
+    request: Request,
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    context: AuthContextDep,
+    database: DatabaseDep,
+    csrf_header: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> dict:
+    if not ObjectId.is_valid(draft_id):
+        raise HTTPException(status_code=422, detail="Invalid category draft ID")
+    require_trusted_origin(request)
+    require_csrf(context, csrf_header)
+    updates = payload.model_dump(exclude_unset=True)
+    try:
+        document = await update_category_draft(
+            database, draft_id=ObjectId(draft_id), updates=updates
+        )
+    except DuplicateCategoryDraftNameError as exc:
+        raise HTTPException(status_code=409, detail="Category draft name already exists") from exc
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    if document is None:
+        raise HTTPException(status_code=404, detail="Category draft not found")
+    return serialize_category_draft(document)
 
 
 def _database_unavailable() -> HTTPException:

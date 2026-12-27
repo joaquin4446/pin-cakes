@@ -7,7 +7,7 @@ from typing import Any
 
 from bson import ObjectId
 from fastapi.testclient import TestClient
-from pymongo.errors import ServerSelectionTimeoutError
+from pymongo.errors import DuplicateKeyError, ServerSelectionTimeoutError
 
 from app.api.dependencies import get_auth_context, get_database
 from app.core.config import Settings
@@ -40,6 +40,13 @@ class Cursor:
 class Collection:
     def __init__(self, documents: list[dict[str, Any]] | None = None) -> None:
         self.documents = documents or []
+        self.unique_fields: set[str] = set()
+
+    async def create_index(self, keys: Any, *, unique: bool = False, name: str | None = None) -> str:
+        del name
+        if unique:
+            self.unique_fields.update(field for field, _direction in keys)
+        return "synthetic_index"
 
     def find(self, query: dict[str, Any]) -> Cursor:
         return Cursor([doc.copy() for doc in self.documents if _matches(doc, query)])
@@ -48,6 +55,9 @@ class Collection:
         return next((doc.copy() for doc in self.documents if _matches(doc, query)), None)
 
     async def insert_one(self, document: dict[str, Any]) -> Any:
+        for field in self.unique_fields:
+            if any(existing.get(field) == document.get(field) for existing in self.documents):
+                raise DuplicateKeyError("synthetic duplicate key")
         stored = {"_id": ObjectId(), **document}
         self.documents.append(stored)
         return type("InsertResult", (), {"inserted_id": stored["_id"]})()
@@ -58,6 +68,10 @@ class Collection:
         document = next((doc for doc in self.documents if _matches(doc, query)), None)
         if document is None:
             return None
+        updated = {**document, **update["$set"]}
+        for field in self.unique_fields:
+            if any(existing is not document and existing.get(field) == updated.get(field) for existing in self.documents):
+                raise DuplicateKeyError("synthetic duplicate key")
         document.update(update["$set"])
         return document.copy()
 
@@ -79,6 +93,7 @@ class Database:
             "products": Collection(products),
             "categories": Collection(categories),
             "catalog_product_drafts": Collection(),
+            "catalog_category_drafts": Collection(),
         }
 
     def __getitem__(self, name: str) -> Collection:
@@ -87,7 +102,10 @@ class Database:
 
 def _matches(document: dict[str, Any], query: dict[str, Any]) -> bool:
     for key, value in query.items():
-        if isinstance(value, dict) and "$regex" in value:
+        if isinstance(value, dict) and "$ne" in value:
+            if document.get(key) == value["$ne"]:
+                return False
+        elif isinstance(value, dict) and "$regex" in value:
             options = re.IGNORECASE if value.get("$options") == "i" else 0
             if not re.search(value["$regex"], str(document.get(key, "")), options):
                 return False
@@ -250,6 +268,101 @@ def test_admin_catalog_database_failure_is_generic_503() -> None:
     assert response.status_code == 503
     assert response.json()["detail"] == "Catalog service is temporarily unavailable"
     assert "synthetic database failure secret" not in response.text
+
+
+def test_category_drafts_are_private_normalized_and_isolated() -> None:
+    public_product = _product("Public cake")
+    public_category = _category("Demo category")
+    database = Database(products=[public_product], categories=[public_category])
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client(None, database, drafts_enabled=True) as anonymous, _client(
+        "CUSTOMER", database, drafts_enabled=True
+    ) as customer, _client("ADMIN", database, drafts_enabled=False) as disabled, _client(
+        "ADMIN", database, drafts_enabled=True
+    ) as admin:
+        assert anonymous.get("/api/admin/catalog/category-drafts").status_code == 401
+        assert customer.get("/api/admin/catalog/category-drafts").status_code == 403
+        assert disabled.get("/api/admin/catalog/category-drafts").status_code == 404
+        assert admin.post(
+            "/api/admin/catalog/category-drafts", json={"name": "Private cakes"},
+            headers={"Origin": "http://localhost:3000"},
+        ).status_code == 403
+        assert admin.post(
+            "/api/admin/catalog/category-drafts", json={"name": "Private cakes"},
+            headers={**headers, "Origin": "https://untrusted.example"},
+        ).status_code == 403
+        created = admin.post(
+            "/api/admin/catalog/category-drafts",
+            json={"name": "  Chocolate   Cakes ", "description": "  Private idea  "},
+            headers=headers,
+        )
+        duplicate = admin.post(
+            "/api/admin/catalog/category-drafts", json={"name": "chocolate cakes"}, headers=headers
+        )
+        listed = admin.get("/api/admin/catalog/category-drafts")
+
+    assert created.status_code == 201
+    assert created.json()["name"] == "Chocolate Cakes"
+    assert created.json()["description"] == "Private idea"
+    assert created.json()["status"] == "draft"
+    assert set(created.json()) == {"id", "name", "description", "status", "created_at", "updated_at"}
+    assert created.json()["created_at"] == created.json()["updated_at"]
+    assert duplicate.status_code == 409
+    assert listed.status_code == 200 and len(listed.json()) == 1
+    stored = database["catalog_category_drafts"].documents[0]
+    assert stored["normalized_name"] == "chocolate cakes"
+    assert len(database["catalog_product_drafts"].documents) == 0
+    assert database["products"].documents == [public_product]
+    assert database["categories"].documents == [public_category]
+
+
+def test_category_draft_patch_validation_conflict_and_timestamps() -> None:
+    database = Database()
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        first = client.post("/api/admin/catalog/category-drafts", json={"name": "First category"}, headers=headers)
+        second = client.post("/api/admin/catalog/category-drafts", json={"name": "Second category"}, headers=headers)
+        first_id = first.json()["id"]
+        assert client.patch(f"/api/admin/catalog/category-drafts/{first_id}", json={"name": "second   CATEGORY"}, headers=headers).status_code == 409
+        changed = client.patch(
+            f"/api/admin/catalog/category-drafts/{first_id}",
+            json={"name": " Updated   category ", "description": "  New note  "},
+            headers=headers,
+        )
+        invalid_id = client.patch("/api/admin/catalog/category-drafts/not-an-id", json={"name": "Changed"}, headers=headers)
+        missing = client.patch(f"/api/admin/catalog/category-drafts/{ObjectId()}", json={"name": "Changed"}, headers=headers)
+        empty = client.patch(f"/api/admin/catalog/category-drafts/{first_id}", json={}, headers=headers)
+        null_name = client.patch(f"/api/admin/catalog/category-drafts/{first_id}", json={"name": None}, headers=headers)
+        extra = client.patch(f"/api/admin/catalog/category-drafts/{first_id}", json={"status": "published"}, headers=headers)
+    assert second.status_code == 201
+    assert changed.status_code == 200
+    assert changed.json()["name"] == "Updated category"
+    assert changed.json()["description"] == "New note"
+    assert changed.json()["updated_at"] >= first.json()["updated_at"]
+    assert changed.json()["status"] == "draft"
+    assert invalid_id.status_code == 422
+    assert missing.status_code == 404
+    assert empty.status_code == null_name.status_code == extra.status_code == 422
+
+
+def test_category_draft_create_validation_and_mongo_failure_are_safe() -> None:
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", Database(), drafts_enabled=True) as client:
+        assert client.post("/api/admin/catalog/category-drafts", json={"name": "ab"}, headers=headers).status_code == 422
+        assert client.post("/api/admin/catalog/category-drafts", json={"name": "Valid category", "price": 10}, headers=headers).status_code == 422
+
+    class FailingCategoryCollection:
+        def find(self, _query: dict[str, Any]) -> Any:
+            raise ServerSelectionTimeoutError("private mongo connection detail")
+
+    class FailingDatabase:
+        def __getitem__(self, _name: str) -> FailingCategoryCollection:
+            return FailingCategoryCollection()
+
+    with _client("ADMIN", FailingDatabase(), drafts_enabled=True) as client:
+        failed = client.get("/api/admin/catalog/category-drafts")
+    assert failed.status_code == 503
+    assert "private mongo connection detail" not in failed.text
 
 
 def test_admin_catalog_pagination_bounds_are_validated() -> None:

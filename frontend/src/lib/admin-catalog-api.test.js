@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminProductDrafts, updateAdminProductDraft } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, ADMIN_HOME_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -161,6 +161,57 @@ test("rechaza borradores inválidos y no expone errores del servidor", async () 
   });
 });
 
+test("consulta, crea y edita categorías preliminares con contrato privado y CSRF", async () => {
+  const draft = {
+    id: "65abcdef0123456789abcdef", name: "Pasteles de temporada", description: "Idea privada",
+    status: "draft", created_at: "2026-03-01T12:00:00Z", updated_at: "2026-03-01T12:00:00Z",
+  };
+  const calls = [];
+  await withMockedFetch(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (calls.length === 1) return Response.json([draft]);
+    if (calls.length === 2) return Response.json(draft, { status: 201 });
+    return Response.json({ ...draft, name: "Pasteles especiales" });
+  }, async () => {
+    assert.equal((await getAdminCategoryDrafts()).length, 1);
+    assert.equal((await createAdminCategoryDraft({ name: draft.name, description: draft.description }, "csrf-private")).status, "draft");
+    assert.equal((await updateAdminCategoryDraft(draft.id, { name: "Pasteles especiales" }, "csrf-private")).name, "Pasteles especiales");
+  });
+  assert.equal(calls[0].url, "http://localhost:8000/api/admin/catalog/category-drafts");
+  assert.equal(calls[0].options.method, "GET");
+  assert.equal(calls[0].options.credentials, "include");
+  assert.equal(calls[0].options.cache, "no-store");
+  assert.equal(calls[1].options.method, "POST");
+  assert.equal(calls[1].options.headers["X-CSRF-Token"], "csrf-private");
+  assert.deepEqual(JSON.parse(calls[1].options.body), { name: draft.name, description: draft.description });
+  assert.equal(calls[2].url, `http://localhost:8000/api/admin/catalog/category-drafts/${draft.id}`);
+  assert.equal(calls[2].options.method, "PATCH");
+  assert.equal(calls[2].options.headers["X-CSRF-Token"], "csrf-private");
+  assert.deepEqual(JSON.parse(calls[2].options.body), { name: "Pasteles especiales" });
+});
+
+test("valida estrictamente categoría preliminar y convierte errores HTTP en mensajes neutros", async () => {
+  const invalidDrafts = [
+    [{ id: "x", name: "Name", description: "", status: "published", created_at: "bad", updated_at: "bad" }],
+    [{ id: "x", name: "Name", description: "", status: "draft", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", normalized_name: "secret" }],
+  ];
+  for (const invalid of invalidDrafts) {
+    await withMockedFetch(async () => Response.json(invalid), async () => {
+      await assert.rejects(getAdminCategoryDrafts(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
+    });
+  }
+  await withMockedFetch(async () => new Response("{}", { status: 409 }), async () => {
+    await assert.rejects(createAdminCategoryDraft({ name: "Existing", description: "" }, "csrf"), (error) => {
+      assert.equal(error instanceof AdminCatalogApiError, true);
+      assert.equal(error.status, 409);
+      assert.match(getAdminCatalogErrorMessage(error), /Ya existe una categoría preliminar/);
+      return true;
+    });
+  });
+  await assert.rejects(createAdminCategoryDraft({ name: "valid", normalized_name: "valid", description: "" }, "csrf"), TypeError);
+  await assert.rejects(updateAdminCategoryDraft("id", { status: "published" }, "csrf"), TypeError);
+});
+
 test("búsqueda de borradores manda paginación, URL encoding y signal, valida límites y contrato de página", async () => {
   const draft = {
     id: "65abcdef0123456789abcdef", name: "Chocolate (especial)", description: "Idea", category_id: null,
@@ -266,6 +317,21 @@ test("el dashboard vuelve a cargar borradores tras cambiar la pestaña y conserv
   assert.doesNotMatch(source, /máximo 100 mostrados/);
   assert.doesNotMatch(source, /useEffect\(\(\) => \{[\s\S]{0,250}?setDraftState\(\{ status: "loading"/);
   assert.match(source, /catch \(error\) \{[\s\S]*?setDraftError/);
+});
+
+test("la pestaña de categorías preliminares crea/edita/cancela sin reemplazar categorías demo", async () => {
+  const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
+  assert.match(source, /resource === "category-drafts"/);
+  assert.match(source, /Categorías preliminares/);
+  assert.match(source, /getAdminCategoryDrafts\(\{ signal: controller\.signal \}\)/);
+  assert.match(source, /createAdminCategoryDraft\(\{ name, description \}, csrfToken\)/);
+  assert.match(source, /updateAdminCategoryDraft\(editingCategoryDraftId, \{ name, description \}, csrfToken\)/);
+  assert.match(source, /function cancelCategoryDraftEdit\(\)/);
+  assert.match(source, /onClick=\{cancelCategoryDraftEdit\}/);
+  assert.match(source, /categoryDraftForm\.name \|\| categoryDraftForm\.description/);
+  assert.match(source, /Conservamos el contenido del formulario/);
+  assert.match(source, /Borrador · No publicado/);
+  assert.match(source, /getAdminActiveCategories\(\{ signal: controller\.signal \}\)/);
 });
 
 test("la confirmación de borrado no llama DELETE al cancelar y bloquea repetición", async () => {
