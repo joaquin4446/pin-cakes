@@ -69,3 +69,5 @@ class AdminProductDraftPage(BaseModel):
 
     items: list[AdminProductDraft]
     total: int
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=100)

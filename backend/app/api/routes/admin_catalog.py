@@ -1,3 +1,4 @@
+import re
 from ipaddress import ip_address
 from typing import Annotated
 
@@ -36,6 +37,7 @@ AdminDep = Annotated[dict, Depends(require_roles("ADMIN"))]
 DatabaseDep = Annotated[AsyncDatabase, Depends(get_database)]
 Page = Annotated[int, Query(ge=1)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
+DraftSearch = Annotated[str, Query(max_length=80)]
 
 
 def _require_drafts_enabled(request: Request) -> None:
@@ -90,13 +92,24 @@ async def get_product_drafts(
     _admin: AdminDep,
     _drafts_enabled: DraftsEnabledDep,
     database: DatabaseDep,
-    limit: int = Query(default=100, ge=1, le=100),
-) -> dict:
+    page: Page = 1,
+    page_size: PageSize = 20,
+    search: DraftSearch = "",
+) -> AdminProductDraftPage:
+    search_term = search.strip()
+    query = {"name": {"$regex": re.escape(search_term), "$options": "i"}} if search_term else {}
     try:
-        items, total = await list_product_drafts(database, limit=limit)
+        items, total = await list_product_drafts(
+            database, page=page, page_size=page_size, query=query
+        )
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
-    return {"items": [serialize_product_draft(item) for item in items], "total": total}
+    return AdminProductDraftPage(
+        items=[serialize_product_draft(item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.post("/drafts", response_model=AdminProductDraft, status_code=status.HTTP_201_CREATED)

@@ -4,7 +4,17 @@
 - El conteo se solicita solo tras confirmar rol ADMIN en AuthProvider. CUSTOMER/EMPLOYEE ven denegación sin datos y anónimos reciben un enlace de login. La navegación ADMIN apunta al nuevo panel, que enlaza a `/admin/catalogo`; login admite solo retornos locales allowlistados para ADMIN (`/admin` y `/admin/catalogo`). FastAPI sigue siendo autoridad RBAC.
 - Validación frontend: `npm test` (60 tests), `npm run lint` y `npm run build --webpack` completados en `frontend/`.
 - Validación backend: `pytest` (152 passed), `ruff check app tests scripts` y `pip check` completados en `backend/`; no se habilitaron flags TEST.
-- No se repitió E2E 7C.2 ni se aprovisionó una cuenta ADMIN sintética. Publicación de 8B.1 pendiente.
+- No se repitió E2E 7C.2 ni se aprovisionó una cuenta ADMIN sintética. 8B.1 se integró en `main` por fast-forward; SHA `415839ff0e240c2e0ea89b656295b457aa7a31e4`, confirmado en `origin/main`.
+
+### Etapa 8B.2 — búsqueda y paginación de borradores privados (implementada)
+- Base de trabajo: `feature/admin-drafts-search-8b2`, creada desde `main` en `415839ff0e240c2e0ea89b656295b457aa7a31e4`.
+- Backend: `GET /api/admin/catalog/drafts` acepta `page`, `page_size` y `search` limitado a nombre. El filtro case-insensitive es literal (metacaracteres escapados), se aplica al conteo y a la búsqueda Mongo, con orden `created_at DESC, _id DESC` y `skip/limit` reales. Respuesta incluye items, total filtrado y metadatos de página; auth ADMIN y gate existentes no cambian.
+- Frontend: campo de búsqueda sin navegación/reload, 20 elementos por página, estados separados sin resultados/vacío, total, página anterior/siguiente y descarte/abort de solicitudes al cambiar query o página. `/admin` pide `page_size=1` también para borradores. Se conservan las operaciones CRUD privadas existentes; no se agregan escrituras.
+- No se alteran productos ni catálogo público; no se implementa publicación, pedidos ni pagos. No se repite 7C.2 ni se crea cuenta ADMIN.
+- Validación frontend: `npm test` (61 passed), `npm run lint` y `npm run build` completados en `frontend/`.
+- Validación backend: `python -m pytest` (155 passed), `ruff check app tests scripts` y `python -m pip check` completados en `backend/`. Pylance no reportó errores en rutas, repositorio, schema ni módulos frontend revisados.
+- `git diff --check` pasó y la búsqueda de patrones comunes de secretos en los archivos cambiados no encontró coincidencias.
+- No se usó MongoDB real, no se ejecutó navegación con ADMIN real ni E2E; sin cuenta nueva, según el alcance. Commit y push normal de la rama pendientes.
 
 # Progreso
 

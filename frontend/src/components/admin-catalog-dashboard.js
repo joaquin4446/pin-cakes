@@ -24,6 +24,8 @@ export default function AdminCatalogDashboard() {
   const [retry, setRetry] = useState(0);
   const [draftState, setDraftState] = useState({ status: "loading", data: null, error: null });
   const [draftRetry, setDraftRetry] = useState(0);
+  const [draftPage, setDraftPage] = useState(1);
+  const [draftSearch, setDraftSearch] = useState("");
   const [draftForm, setDraftForm] = useState({ name: "", description: "", category_id: "" });
   const [editingDraftId, setEditingDraftId] = useState(null);
   const [editingOriginalCategoryId, setEditingOriginalCategoryId] = useState("");
@@ -44,6 +46,7 @@ export default function AdminCatalogDashboard() {
   const accountEpoch = useRef({ userId: null, value: 0 });
   const access = getAdminCatalogAccess(status, user);
   const isAdmin = access === "allowed";
+  const draftSearchTerm = draftSearch.trim();
   const activeDeletingDraftId = deletingDraftOwnerId === userId ? deletingDraftId : null;
   const deleteSubmitting = deleteSubmittingState.ownerId === userId && deleteSubmittingState.active;
   const deleteError = deleteErrorState.ownerId === userId ? deleteErrorState.error : null;
@@ -81,11 +84,11 @@ export default function AdminCatalogDashboard() {
     if (status !== "authenticated" || sessionError || !userId || !isAdmin || resource !== "drafts") return undefined;
     const controller = new AbortController();
     let current = true;
-    getAdminProductDrafts({ signal: controller.signal })
-      .then((data) => { if (current) setDraftState({ status: "success", data, error: null, ownerId: userId, retry: draftRetry }); })
-      .catch((error) => { if (current && error?.name !== "AbortError") setDraftState({ status: "error", data: null, error, ownerId: userId, retry: draftRetry }); });
+    getAdminProductDrafts({ page: draftPage, pageSize: PAGE_SIZE, search: draftSearchTerm, signal: controller.signal })
+      .then((data) => { if (current) setDraftState({ status: "success", data, error: null, ownerId: userId, retry: draftRetry, page: draftPage, search: draftSearchTerm }); })
+      .catch((error) => { if (current && error?.name !== "AbortError") setDraftState({ status: "error", data: null, error, ownerId: userId, retry: draftRetry, page: draftPage, search: draftSearchTerm }); });
     return () => { current = false; controller.abort(); };
-  }, [draftRetry, isAdmin, resource, sessionError, status, userId]);
+  }, [draftPage, draftRetry, draftSearchTerm, isAdmin, resource, sessionError, status, userId]);
 
   useEffect(() => {
     if (status !== "authenticated" || sessionError || !userId || !isAdmin || resource !== "drafts") return undefined;
@@ -193,7 +196,7 @@ export default function AdminCatalogDashboard() {
   const data = requestMatchesView ? requestState.data : null;
   const canGoNext = data ? data.page * data.page_size < data.total : false;
   const errorStatus = requestState.error instanceof AdminCatalogApiError ? requestState.error.status : null;
-  const draftsMatch = draftState.ownerId === userId && draftState.retry === draftRetry;
+  const draftsMatch = draftState.ownerId === userId && draftState.retry === draftRetry && draftState.page === draftPage && draftState.search === draftSearchTerm;
   const draftsStatus = draftsMatch ? draftState.status : "loading";
   const drafts = draftsMatch ? draftState.data : null;
   const categoriesMatch = categoriesState.ownerId === userId && categoriesState.retry === categoriesRetry;
@@ -245,6 +248,7 @@ export default function AdminCatalogDashboard() {
       setEditingOriginalCategoryId("");
       setDraftForm({ name: "", description: "", category_id: "" });
       setDraftSuccess(wasEditing ? "updated" : true);
+      if (!wasEditing) setDraftPage(1);
       retryDrafts();
     } catch (error) {
       setDraftError(error instanceof AdminCatalogApiError ? getAdminCatalogErrorMessage(error) : "No fue posible guardar el borrador. Conservamos el contenido del formulario.");
@@ -271,16 +275,19 @@ export default function AdminCatalogDashboard() {
       setDeletingDraftId(null);
       setDeletingDraftOwnerId(null);
       setDraftState((current) => {
-        if (current.ownerId !== ownerId || current.status !== "success" || !current.data) return current;
+        if (current.ownerId !== ownerId || current.status !== "success" || !current.data || current.page !== draftPage || current.search !== draftSearchTerm) return current;
+        const items = current.data.items.filter((draft) => draft.id !== targetId);
         return {
           ...current,
           data: {
             ...current.data,
-            items: current.data.items.filter((draft) => draft.id !== targetId),
+            items,
             total: Math.max(0, current.data.total - 1),
           },
         };
       });
+      if (drafts?.items.length === 1 && draftPage > 1) setDraftPage((value) => Math.max(1, value - 1));
+      else retryDrafts();
       setDeleteSuccessState({ ownerId, message: "Borrador eliminado." });
     } catch (error) {
       if (deleteOwnerId.current !== ownerId || accountEpoch.current.value !== ownerEpoch) return;
@@ -339,12 +346,35 @@ export default function AdminCatalogDashboard() {
               {editingDraftId && <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold" disabled={draftSubmitting} onClick={cancelDraftEdit} type="button">Cancelar</button>}
             </div>
           </form>
+          <div className="mb-5 rounded-2xl border border-brand-ink/10 bg-white p-4">
+            <label className="grid gap-1 text-sm font-semibold" htmlFor="draft-search">Buscar borradores por nombre</label>
+            <input
+              className="mt-1 min-h-11 w-full rounded-xl border border-brand-ink/20 px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink sm:max-w-xl"
+              id="draft-search"
+              maxLength={80}
+              name="draft-search"
+              type="search"
+              value={draftSearch}
+              onChange={(event) => { setDraftSearch(event.target.value); setDraftPage(1); }}
+            />
+          </div>
           {draftsStatus === "loading" && <p className="rounded-2xl bg-white p-5" role="status">Cargando borradores…</p>}
           {draftsStatus === "error" && <div className="rounded-2xl border border-rose-900/15 bg-rose-50 p-5" role="alert"><p>{getAdminCatalogErrorMessage(draftsMatch ? draftState.error : null)}</p><button className="mt-3 underline" onClick={retryDrafts} type="button">Reintentar</button></div>}
-          {draftsStatus === "success" && drafts && (drafts.items.length === 0 ? <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">Todavía no hay borradores privados.</p> : <>
-            <p className="mb-4 font-semibold">{drafts.total} borradores privados (máximo 100 mostrados)</p>
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{drafts.items.map((draft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={draft.id}><h3 className="font-serif text-xl font-semibold">{draft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{draft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">{draft.category_id ? `Categoría: ${activeCategories.find((category) => category.id === draft.category_id)?.name || "No disponible"}` : "Sin categoría"} · Borrador · No publicado</p><div className="mt-4 flex flex-wrap gap-2"><button className="min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50" type="button" disabled={draftSubmitting || deleteSubmitting} onClick={() => beginDraftEdit(draft)}>Editar</button><button className="min-h-10 rounded-full border border-rose-900/30 px-4 font-semibold text-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900 disabled:opacity-50" type="button" disabled={draftSubmitting || deleteSubmitting} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeletingDraftOwnerId(userId); setDeletingDraftId(draft.id); setDeleteErrorState({ ownerId: userId, error: null }); setDeleteSuccessState({ ownerId: userId, message: "" }); }}>Eliminar</button></div></li>)}</ul>
-          </>)}
+          {draftsStatus === "success" && drafts && <>
+            <p className="mb-4 font-semibold" aria-live="polite">{drafts.total} {draftSearchTerm ? "coincidencias" : "borradores privados"}</p>
+            {drafts.items.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">
+                {draftSearchTerm ? "No hay borradores que coincidan con la búsqueda." : drafts.total === 0 ? "Todavía no hay borradores privados." : "No hay borradores en esta página."}
+              </p>
+            ) : (
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{drafts.items.map((draft) => <li className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={draft.id}><h3 className="font-serif text-xl font-semibold">{draft.name}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{draft.description || "Sin descripción"}</p><p className="mt-3 text-xs text-brand-ink/65">{draft.category_id ? `Categoría: ${activeCategories.find((category) => category.id === draft.category_id)?.name || "No disponible"}` : "Sin categoría"} · Borrador · No publicado</p><div className="mt-4 flex flex-wrap gap-2"><button className="min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50" type="button" disabled={draftSubmitting || deleteSubmitting} onClick={() => beginDraftEdit(draft)}>Editar</button><button className="min-h-10 rounded-full border border-rose-900/30 px-4 font-semibold text-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900 disabled:opacity-50" type="button" disabled={draftSubmitting || deleteSubmitting} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeletingDraftOwnerId(userId); setDeletingDraftId(draft.id); setDeleteErrorState({ ownerId: userId, error: null }); setDeleteSuccessState({ ownerId: userId, message: "" }); }}>Eliminar</button></div></li>)}</ul>
+            )}
+            <nav aria-label="Paginación de borradores" className="mt-7 flex flex-wrap items-center justify-between gap-3">
+              <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold disabled:cursor-not-allowed disabled:opacity-50" disabled={draftPage <= 1} onClick={() => setDraftPage((value) => Math.max(1, value - 1))} type="button">Anterior</button>
+              <span className="text-sm text-brand-ink/70">Página {drafts.page} · {drafts.page_size} por página</span>
+              <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold disabled:cursor-not-allowed disabled:opacity-50" disabled={drafts.page * drafts.page_size >= drafts.total} onClick={() => setDraftPage((value) => value + 1)} type="button">Siguiente</button>
+            </nav>
+          </>}
           {activeDeletingDraftId && drafts?.items.some((draft) => draft.id === activeDeletingDraftId) && (
             <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleteSubmitting) setDeletingDraftOwnerId(null); }}>
               <section aria-labelledby="delete-draft-title" aria-describedby="delete-draft-description" aria-modal="true" className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl focus:outline-none" ref={deleteDialogRef} role="alertdialog" tabIndex={-1}>

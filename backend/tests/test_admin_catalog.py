@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -85,7 +86,26 @@ class Database:
 
 
 def _matches(document: dict[str, Any], query: dict[str, Any]) -> bool:
-    return all(document.get(key) == value for key, value in query.items())
+    for key, value in query.items():
+        if isinstance(value, dict) and "$regex" in value:
+            options = re.IGNORECASE if value.get("$options") == "i" else 0
+            if not re.search(value["$regex"], str(document.get(key, "")), options):
+                return False
+        elif document.get(key) != value:
+            return False
+    return True
+
+
+def _draft(name: str, created_at: datetime, *, draft_id: ObjectId | None = None) -> dict[str, Any]:
+    return {
+        "_id": draft_id or ObjectId(),
+        "name": name,
+        "description": "Private synthetic idea",
+        "category_id": None,
+        "status": "draft",
+        "created_at": created_at,
+        "updated_at": created_at,
+    }
 
 
 def _product(name: str, **extra: Any) -> dict[str, Any]:
@@ -274,6 +294,66 @@ def test_admin_product_drafts_are_private_and_separate_from_public_products() ->
     assert len(database["catalog_product_drafts"].documents) == 1
     assert len(database["products"].documents) == 1
     assert "New cake" not in public.text
+
+
+def test_admin_product_drafts_search_and_paginate_filtered_mongo_results() -> None:
+    timestamp = datetime(2026, 2, 1, tzinfo=UTC)
+    matching_new = _draft("Chocolate (especial)", timestamp, draft_id=ObjectId("65abcdef0123456789abcdee"))
+    matching_old = _draft("Chocolate clásico", timestamp, draft_id=ObjectId("65abcdef0123456789abcddd"))
+    not_matching = _draft("Vainilla", datetime(2026, 3, 1, tzinfo=UTC))
+    database = Database()
+    database["catalog_product_drafts"].documents.extend([matching_old, not_matching, matching_new])
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        first = client.get("/api/admin/catalog/drafts?search=CHOCOLATE&page=1&page_size=1")
+        second = client.get("/api/admin/catalog/drafts?search=chocolate&page=2&page_size=1")
+        literal = client.get("/api/admin/catalog/drafts?search=(espe")
+
+    assert first.status_code == 200
+    assert first.json()["total"] == 2
+    assert first.json()["page"] == 1 and first.json()["page_size"] == 1
+    assert first.json()["items"][0]["id"] == str(matching_new["_id"])
+    assert second.json()["total"] == 2
+    assert second.json()["items"][0]["id"] == str(matching_old["_id"])
+    assert literal.json()["total"] == 1
+    assert literal.json()["items"][0]["name"] == "Chocolate (especial)"
+
+
+def test_admin_product_draft_search_and_pagination_bounds_are_validated() -> None:
+    with _client("ADMIN", Database(), drafts_enabled=True) as client:
+        assert client.get("/api/admin/catalog/drafts?page=0").status_code == 422
+        assert client.get("/api/admin/catalog/drafts?page_size=101").status_code == 422
+        assert client.get("/api/admin/catalog/drafts?search=" + "x" * 81).status_code == 422
+        empty_search = client.get("/api/admin/catalog/drafts?search=%20%20")
+    assert empty_search.status_code == 200
+    assert empty_search.json() == {"items": [], "total": 0, "page": 1, "page_size": 20}
+
+
+def test_admin_product_draft_search_keeps_role_gate_and_database_errors() -> None:
+    database = Database()
+    with _client(None, database, drafts_enabled=True) as anonymous, _client(
+        "CUSTOMER", database, drafts_enabled=True
+    ) as customer, _client("EMPLOYEE", database, drafts_enabled=True) as employee, _client(
+        "ADMIN", database, drafts_enabled=False
+    ) as disabled:
+        assert anonymous.get("/api/admin/catalog/drafts?search=cake").status_code == 401
+        assert customer.get("/api/admin/catalog/drafts?search=cake").status_code == 403
+        assert employee.get("/api/admin/catalog/drafts?search=cake").status_code == 403
+        assert disabled.get("/api/admin/catalog/drafts?search=cake").status_code == 404
+
+    class FailingCollection(Collection):
+        async def count_documents(self, _query: dict[str, Any]) -> int:
+            raise ServerSelectionTimeoutError("synthetic private search failure")
+
+    class FailingDatabase(Database):
+        def __getitem__(self, name: str) -> Collection:
+            if name == "catalog_product_drafts":
+                return FailingCollection()
+            return super().__getitem__(name)
+
+    with _client("ADMIN", FailingDatabase(), drafts_enabled=True) as admin:
+        response = admin.get("/api/admin/catalog/drafts?search=cake")
+    assert response.status_code == 503
+    assert "synthetic private search failure" not in response.text
 
 
 def test_admin_product_draft_validation_and_feature_gate_do_not_write() -> None:

@@ -38,13 +38,19 @@ async def create_product_draft(
 
 
 async def list_product_drafts(
-    database: AsyncDatabase, *, limit: int = 100
+    database: AsyncDatabase,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    query: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     collection = database["catalog_product_drafts"]
-    total = await collection.count_documents({})
-    documents = await collection.find({}).sort(
+    filters = query or {}
+    total = await collection.count_documents(filters)
+    offset = (page - 1) * page_size
+    documents = await collection.find(filters).sort(
         [("created_at", DESCENDING), ("_id", DESCENDING)]
-    ).limit(limit).to_list(length=limit)
+    ).skip(offset).limit(page_size).to_list(length=page_size)
     return documents, total
 
 

@@ -94,7 +94,7 @@ export async function getAdminDashboardCounts({ signal } = {}) {
   const [products, categories, drafts] = await Promise.all([
     getAdminCatalogPage("products", { page: 1, pageSize: 1, signal }),
     getAdminCatalogPage("categories", { page: 1, pageSize: 1, signal }),
-    getAdminProductDrafts({ signal }),
+    getAdminProductDrafts({ page: 1, pageSize: 1, signal }),
   ]);
   return {
     products: products.total,
@@ -130,10 +130,16 @@ function validateDraft(item) {
   return item;
 }
 
-export async function getAdminProductDrafts({ signal } = {}) {
+export async function getAdminProductDrafts({ page = 1, pageSize = 20, search = "", signal } = {}) {
+  const normalizedSearch = typeof search === "string" ? search.trim() : "";
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || normalizedSearch.length > 80) {
+    throw new TypeError("Parámetros de borradores no válidos.");
+  }
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (normalizedSearch) params.set("search", normalizedSearch);
   let response;
   try {
-    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts`, {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts?${params}`, {
       method: "GET",
       headers: { Accept: "application/json" },
       credentials: "include",
@@ -149,7 +155,9 @@ export async function getAdminProductDrafts({ signal } = {}) {
   try { payload = await response.json(); } catch {
     throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
   }
-  if (!isRecord(payload) || !Array.isArray(payload.items) || !Number.isInteger(payload.total) || payload.total < payload.items.length || payload.items.length > 100 || payload.total > 0 && payload.items.length === 0) {
+  if (!isRecord(payload) || !Array.isArray(payload.items) || !Number.isInteger(payload.total) || payload.total < payload.items.length ||
+    !Number.isInteger(payload.page) || payload.page !== page || !Number.isInteger(payload.page_size) || payload.page_size !== pageSize || payload.page_size > 100 ||
+    payload.items.length > payload.page_size || payload.page * payload.page_size > payload.total + payload.page_size) {
     throw new AdminCatalogApiError("El servicio devolvió una lista de borradores no válida.", { kind: "invalid-payload" });
   }
   return { ...payload, items: payload.items.map(validateDraft) };
