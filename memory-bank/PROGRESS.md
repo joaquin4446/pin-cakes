@@ -26,6 +26,15 @@
 
 # Progreso
 
+## Etapa 8D.1 — descripciones editoriales preliminares privadas
+- Implementación en `feature/private-product-editor-8d1`, basada en `main` con 8C.5 publicado. Se agrega schema allowlist y `PATCH /api/admin/catalog/drafts/{draft_id}/editorial-description` para guardar/limpiar `editorial_description_draft` solo en los 18 `source_id` aprobados; preserva contenido base, opciones y estado draft. RBAC ADMIN, gate local, loopback, Origin y CSRF siguen requeridos.
+- Las rutas CRUD genéricas protegen productos importados con filtros atómicos `source_id: null`; se verificó también que los errores Mongo durante la lookup de conflicto se traducen a 503 sanitizado. El importador mantiene el campo editorial sin adjudicarlo al manifiesto.
+- UI del árbol privado ofrece formulario editorial, guardado, cancelación sin escritura y descarte al dejar vacío/guardar; muestra información base aprobada separada de la preliminar y clasificación privada en solo lectura. Controles se restringen a IDs exactos del allowlist.
+- Validación automatizada final: backend 178 passed, Ruff limpio, `pip check` sin dependencias rotas; frontend 68 passed, lint y build correctos; `git diff --check` se vuelve a ejecutar tras el cierre documental.
+- Mongo real: contra `mongodb://127.0.0.1:27017/`, DB exacta `pin_cakes_catalog_8c3_test`, se persistió texto sintético temporal en `product-vainilla`, se leyó y restauró exactamente el estado original (campo editorial inicialmente ausente). Conteos privados 3/2/18 y públicos 0/0 antes/después. ADMIN temporal y sesiones de la corrida limpiados selectivamente. No se reimportó catálogo.
+- Límite: no se completó login/navegación ni escritura HTTP autenticada para 8D.1; la validación real fue directa de persistencia Mongo. Pedidos TEST permanecieron apagados. No hubo cambios al manifiesto, publicación, pedidos, pagos ni colecciones públicas.
+- Pendiente: revisión final del diff, commit `feat: add private product editorial descriptions`, push normal de la rama feature y verificación de SHA remoto/árbol limpio. No integrar a `main` sin solicitud expresa.
+
 ## Etapa 8C.3 — estructura privada del catálogo inicial aprobado (implementación en rama)
 - Se incorporó el manifiesto aprobado `specs/PIN_CAKES_CATALOG_V1.json` con 3 categorías, 2 subcategorías y 18 productos, conservando descripciones/alias y opciones solo donde fueron autorizadas. No se agregaron precios ni otros datos comerciales.
 - El importador `backend/scripts/import_approved_catalog.py` es dry-run por defecto, valida entorno `test`, API de pedidos TEST apagada, URI Mongo local de loopback y base exacta `pin_cakes_catalog_8c3_test`; `--apply` es explícito. Compara los registros del manifiesto antes de insertar, preserva conflictos y usa solo colecciones privadas draft. No usa `drop_database`/`drop_collection` ni escribe `products`/`categories`.

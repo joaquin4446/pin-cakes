@@ -150,11 +150,37 @@ export async function getAdminDraftHierarchy({ signal } = {}) {
   try { payload = await response.json(); } catch {
     throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
   }
-  const validProducts = (items) => Array.isArray(items) && items.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.name === "string" && item.status === "draft" && Array.isArray(item.aliases) && item.aliases.every((value) => typeof value === "string") && Array.isArray(item.option_groups) && item.option_groups.every((group) => isRecord(group) && typeof group.name === "string" && Array.isArray(group.options) && group.options.every((value) => typeof value === "string")));
+  const validProducts = (items) => Array.isArray(items) && items.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.name === "string" && item.status === "draft" && typeof item.description === "string" && (item.source_id === null || typeof item.source_id === "string") && (item.editorial_description_draft === null || typeof item.editorial_description_draft === "string") && Array.isArray(item.aliases) && item.aliases.every((value) => typeof value === "string") && Array.isArray(item.option_groups) && item.option_groups.every((group) => isRecord(group) && typeof group.name === "string" && Array.isArray(group.options) && group.options.every((value) => typeof value === "string")));
   if (!Array.isArray(payload) || !payload.every((category) => isRecord(category) && typeof category.id === "string" && typeof category.name === "string" && category.status === "draft" && Array.isArray(category.subcategories) && category.subcategories.every((subcategory) => isRecord(subcategory) && typeof subcategory.id === "string" && typeof subcategory.name === "string" && subcategory.status === "draft" && validProducts(subcategory.products)) && validProducts(category.products))) {
     throw new AdminCatalogApiError("El servicio devolvió una jerarquía privada no válida.", { kind: "invalid-payload" });
   }
   return payload;
+}
+
+export async function updateAdminEditorialDescription(draftId, description, csrfToken, { signal } = {}) {
+  if (typeof draftId !== "string" || !draftId || !(description === null || (typeof description === "string" && description.length <= 1000))) {
+    throw new TypeError("Descripción preliminar no válida.");
+  }
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/admin/catalog/drafts/${encodeURIComponent(draftId)}/editorial-description`, {
+      method: "PATCH",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrfToken || "" },
+      credentials: "include", cache: "no-store", body: JSON.stringify({ editorial_description_draft: description }), signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de catálogo.", { kind: "network" });
+  }
+  if (!response.ok) throw makeHttpError(response.status);
+  let result;
+  try { result = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  if (!isRecord(result) || result.id !== draftId || result.editorial_description_draft !== description) {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  return result;
 }
 
 function validateCategoryDraft(item) {

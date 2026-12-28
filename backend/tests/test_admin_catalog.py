@@ -52,6 +52,8 @@ class Collection:
         return Cursor([doc.copy() for doc in self.documents if _matches(doc, query)])
 
     async def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
+        if getattr(self, "fail_find_one", False):
+            raise ServerSelectionTimeoutError("synthetic database outage")
         return next((doc.copy() for doc in self.documents if _matches(doc, query)), None)
 
     async def insert_one(self, document: dict[str, Any]) -> Any:
@@ -105,6 +107,9 @@ def _matches(document: dict[str, Any], query: dict[str, Any]) -> bool:
     for key, value in query.items():
         if isinstance(value, dict) and "$ne" in value:
             if document.get(key) == value["$ne"]:
+                return False
+        elif isinstance(value, dict) and "$in" in value:
+            if document.get(key) not in value["$in"]:
                 return False
         elif isinstance(value, dict) and "$regex" in value:
             options = re.IGNORECASE if value.get("$options") == "i" else 0
@@ -408,7 +413,7 @@ def test_admin_product_drafts_are_private_and_separate_from_public_products() ->
     assert result["category_draft_id"] is None
     assert set(result) == {
         "id", "name", "description", "category_id", "category_draft_id", "subcategory_draft_id",
-        "aliases", "option_groups", "source_id", "status", "created_at", "updated_at",
+        "aliases", "option_groups", "source_id", "editorial_description_draft", "status", "created_at", "updated_at",
     }
     assert result["subcategory_draft_id"] is None
     assert result["aliases"] == [] and result["option_groups"] == [] and result["source_id"] is None
@@ -436,6 +441,7 @@ def test_private_hierarchy_endpoint_is_allowlisted_and_admin_gated() -> None:
     assert response.status_code == 200
     tree = response.json()
     assert tree[0]["subcategories"][0]["products"][0]["option_groups"][0]["name"] == "Rellenos"
+    assert tree[0]["subcategories"][0]["products"][0]["editorial_description_draft"] is None
     assert "internal_note" not in response.text
     assert forbidden.status_code == 403
 
@@ -604,6 +610,76 @@ def test_admin_product_draft_patch_validation_and_missing_ids_do_not_modify_draf
     assert null_name.status_code == 422
     assert database["catalog_product_drafts"].documents[0] == original
     assert database["products"].documents == []
+
+
+def test_approved_product_editorial_patch_isolated_and_generic_mutations_are_blocked() -> None:
+    original = {
+        "_id": ObjectId(), "source_id": "product-vainilla", "name": "Vainilla",
+        "description": "Base manifest description", "aliases": ["Vanilla"],
+        "option_groups": [{"name": "Rellenos", "options": ["Sin relleno"]}],
+        "category_draft_id": None, "subcategory_draft_id": None, "status": "draft",
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC), "updated_at": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    manual = _draft("Manual draft", datetime(2026, 1, 1, tzinfo=UTC))
+    database = Database()
+    database["catalog_product_drafts"].documents.extend([original.copy(), manual.copy()])
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        saved = client.patch(f"/api/admin/catalog/drafts/{original['_id']}/editorial-description", json={"editorial_description_draft": "  Texto preliminar  "}, headers=headers)
+        stored = next(item for item in database["catalog_product_drafts"].documents if item["_id"] == original["_id"])
+        generic_patch = client.patch(f"/api/admin/catalog/drafts/{original['_id']}", json={"name": "Renamed"}, headers=headers)
+        generic_delete = client.delete(f"/api/admin/catalog/drafts/{original['_id']}", headers=headers)
+        cleared = client.patch(f"/api/admin/catalog/drafts/{original['_id']}/editorial-description", json={"editorial_description_draft": None}, headers=headers)
+        manual_patch = client.patch(f"/api/admin/catalog/drafts/{manual['_id']}", json={"name": "Manual updated"}, headers=headers)
+
+    assert saved.status_code == 200 and saved.json()["editorial_description_draft"] == "Texto preliminar"
+    assert stored["name"] == original["name"] and stored["description"] == original["description"]
+    assert stored["aliases"] == original["aliases"] and stored["option_groups"] == original["option_groups"]
+    assert stored["created_at"] == original["created_at"]
+    assert generic_patch.status_code == 409 and generic_delete.status_code == 409
+    assert cleared.status_code == 200 and cleared.json()["editorial_description_draft"] is None
+    assert manual_patch.status_code == 200 and manual_patch.json()["name"] == "Manual updated"
+    assert len(database["catalog_product_drafts"].documents) == 2
+    assert database["products"].documents == []
+
+
+def test_editorial_patch_schema_auth_and_source_id_allowlist() -> None:
+    approved = {"_id": ObjectId(), "source_id": "product-vainilla", "name": "Approved", "description": "", "status": "draft", "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC)}
+    fake_owned = {"_id": ObjectId(), "source_id": "product-not-in-manifest", "name": "Not approved", "description": "", "status": "draft", "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC)}
+    database = Database()
+    database["catalog_product_drafts"].documents.extend([approved, fake_owned])
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+    with _client("ADMIN", database, drafts_enabled=True) as admin, _client(None, database, drafts_enabled=True) as anonymous:
+        missing = admin.patch(f"/api/admin/catalog/drafts/{approved['_id']}/editorial-description", json={}, headers=headers)
+        extra = admin.patch(f"/api/admin/catalog/drafts/{approved['_id']}/editorial-description", json={"editorial_description_draft": "Text", "description": "Mutate"}, headers=headers)
+        invalid = admin.patch(f"/api/admin/catalog/drafts/{approved['_id']}/editorial-description", json={"editorial_description_draft": "x" * 1001}, headers=headers)
+        denied = anonymous.patch(f"/api/admin/catalog/drafts/{approved['_id']}/editorial-description", json={"editorial_description_draft": "Text"}, headers=headers)
+        not_approved = admin.patch(f"/api/admin/catalog/drafts/{fake_owned['_id']}/editorial-description", json={"editorial_description_draft": "Text"}, headers=headers)
+    assert missing.status_code == 422 and extra.status_code == 422 and invalid.status_code == 422
+    assert denied.status_code == 401 and not_approved.status_code == 404
+    assert all("editorial_description_draft" not in item for item in database["catalog_product_drafts"].documents)
+
+
+def test_protected_product_conflict_lookup_database_error_is_generic_503() -> None:
+    approved = {
+        "_id": ObjectId(), "source_id": "product-vainilla", "name": "Approved",
+        "description": "", "status": "draft", "created_at": datetime.now(UTC),
+        "updated_at": datetime.now(UTC),
+    }
+    database = Database()
+    database["catalog_product_drafts"].documents.append(approved)
+    database["catalog_product_drafts"].fail_find_one = True
+    headers = {"Origin": "http://localhost:3000", "X-CSRF-Token": "synthetic-csrf"}
+
+    with _client("ADMIN", database, drafts_enabled=True) as client:
+        response = client.patch(
+            f"/api/admin/catalog/drafts/{approved['_id']}",
+            json={"name": "Changed"},
+            headers=headers,
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Catalog service is temporarily unavailable"}
 
 
 def test_product_drafts_link_private_category_drafts_exclusively_and_switch_or_clear_links() -> None:

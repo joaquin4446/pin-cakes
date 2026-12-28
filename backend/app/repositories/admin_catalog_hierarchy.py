@@ -34,6 +34,8 @@ async def get_private_catalog_hierarchy(database: AsyncDatabase) -> list[dict[st
             "id": str(item["_id"]),
             "name": item["name"],
             "description": item.get("description", ""),
+            "source_id": item.get("source_id"),
+            "editorial_description_draft": item.get("editorial_description_draft"),
             "aliases": item.get("aliases", []),
             "option_groups": item.get("option_groups", []),
             "status": "draft",

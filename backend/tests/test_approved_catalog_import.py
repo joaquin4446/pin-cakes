@@ -136,6 +136,7 @@ def test_import_is_read_only_by_default_then_idempotent_and_private() -> None:
     assert vanilla["subcategory_draft_id"] is not None
     assert vanilla["category_draft_id"] is None
     assert vanilla["option_groups"][0]["name"] == "Rellenos"
+    vanilla["editorial_description_draft"] = "Texto editorial de prueba"
     categories = database["catalog_category_drafts"].documents
     assert {item["normalized_name"] for item in categories} == {"tortas", "postres", "gelatinas"}
     category_name_index = next(
@@ -161,6 +162,19 @@ def test_import_is_read_only_by_default_then_idempotent_and_private() -> None:
     )
     gelatinas = next(item for item in categories if item["source_id"] == "category-gelatinas")
     assert gelatina_product["category_draft_id"] == gelatinas["_id"]
+
+
+def test_reimport_preserves_editorial_description_without_owning_it() -> None:
+    database = FakeDatabase()
+    source = manifest()
+    asyncio.run(import_catalog(database, source, apply=True))
+    vanilla = next(item for item in database["catalog_product_drafts"].documents if item["source_id"] == "product-vainilla")
+    vanilla["editorial_description_draft"] = "Texto preliminar privado"
+    before = vanilla.copy()
+    result = asyncio.run(import_catalog(database, source, apply=True))
+    assert result["products_inserted"] == 0
+    assert vanilla == before
+    assert vanilla["editorial_description_draft"] == "Texto preliminar privado"
 
 
 def test_reimport_after_normalized_name_repair_is_idempotent() -> None:

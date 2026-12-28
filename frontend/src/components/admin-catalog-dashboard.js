@@ -3,10 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/auth-context";
-import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "@/lib/admin-catalog-api";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 
 const PAGE_SIZE = 20;
+const APPROVED_EDITORIAL_PRODUCT_IDS = new Set([
+  "product-imperial", "product-tres-leches", "product-quesitorta",
+  "product-brazo-gitano", "product-torta-de-parchita", "product-vainilla",
+  "product-chocolate", "product-marmoleada", "product-red-velvet",
+  "product-torta-de-pina", "product-torta-de-limon", "product-galletas-new-york",
+  "product-pasta-seca", "product-quesillo", "product-tartaleta-de-frutas",
+  "product-gelatina-mosaico", "product-gelatina-arcoiris", "product-gelatina-sencilla",
+]);
 const initialState = { status: "loading", data: null, error: null };
 
 function availabilityLabel(value) {
@@ -38,6 +46,10 @@ export default function AdminCatalogDashboard() {
   const [categoryDraftsRetry, setCategoryDraftsRetry] = useState(0);
   const [hierarchyState, setHierarchyState] = useState({ status: "loading", items: [], error: null });
   const [hierarchyRetry, setHierarchyRetry] = useState(0);
+  const [editorialForms, setEditorialForms] = useState({});
+  const [editorialBusy, setEditorialBusy] = useState({});
+  const [editorialMessages, setEditorialMessages] = useState({});
+  const editorialRequests = useRef(new Map());
   const [categoryDraftForm, setCategoryDraftForm] = useState({ name: "", description: "" });
   const [editingCategoryDraftId, setEditingCategoryDraftId] = useState(null);
   const [categoryDraftSubmitting, setCategoryDraftSubmitting] = useState(false);
@@ -68,6 +80,11 @@ export default function AdminCatalogDashboard() {
     deleteOwnerId.current = userId || null;
     deleteTriggerRef.current = null;
     setEditingCategoryDraftId(null);
+    editorialRequests.current.forEach((controller) => controller.abort());
+    editorialRequests.current.clear();
+    setEditorialForms({});
+    setEditorialBusy({});
+    setEditorialMessages({});
     setCategoryDraftForm({ name: "", description: "" });
     setCategoryDraftError(null);
     setCategoryDraftSuccess("");
@@ -272,6 +289,75 @@ export default function AdminCatalogDashboard() {
     setCategoryDraftSuccess("");
   }
 
+  function editorialValue(product) {
+    return Object.hasOwn(editorialForms, product.id) ? editorialForms[product.id] : (product.editorial_description_draft || "");
+  }
+
+  function cancelEditorialEdit(product) {
+    editorialRequests.current.get(product.id)?.abort();
+    editorialRequests.current.delete(product.id);
+    setEditorialForms((forms) => { const next = { ...forms }; delete next[product.id]; return next; });
+    setEditorialMessages((messages) => ({ ...messages, [product.id]: "" }));
+    setEditorialBusy((busy) => ({ ...busy, [product.id]: false }));
+  }
+
+  async function saveEditorialDescription(product) {
+    const controller = new AbortController();
+    const owner = userId;
+    const value = editorialValue(product).trim();
+    editorialRequests.current.get(product.id)?.abort();
+    editorialRequests.current.set(product.id, controller);
+    setEditorialBusy((busy) => ({ ...busy, [product.id]: true }));
+    setEditorialMessages((messages) => ({ ...messages, [product.id]: "" }));
+    try {
+      const updated = await updateAdminEditorialDescription(product.id, value || null, csrfToken, { signal: controller.signal });
+      if (controller.signal.aborted || accountEpoch.current.userId !== owner || editorialRequests.current.get(product.id) !== controller) return;
+      setHierarchyState((current) => ({ ...current, items: current.items.map((category) => ({
+        ...category,
+        products: category.products.map((item) => item.id === product.id ? { ...item, editorial_description_draft: updated.editorial_description_draft } : item),
+        subcategories: category.subcategories.map((subcategory) => ({ ...subcategory, products: subcategory.products.map((item) => item.id === product.id ? { ...item, editorial_description_draft: updated.editorial_description_draft } : item) })),
+      })) }));
+      setEditorialForms((forms) => { const next = { ...forms }; delete next[product.id]; return next; });
+      setEditorialMessages((messages) => ({ ...messages, [product.id]: "Descripción guardada como preliminar privada." }));
+    } catch (error) {
+      if (!controller.signal.aborted && accountEpoch.current.userId === owner && editorialRequests.current.get(product.id) === controller) {
+        setEditorialMessages((messages) => ({ ...messages, [product.id]: `${getAdminCatalogErrorMessage(error)} El texto permanece en el formulario.` }));
+      }
+    } finally {
+      if (editorialRequests.current.get(product.id) === controller) {
+        editorialRequests.current.delete(product.id);
+        setEditorialBusy((busy) => ({ ...busy, [product.id]: false }));
+      }
+    }
+  }
+
+  function renderProductCard(product, heading = "h4", categoryName = null, subcategoryName = null) {
+    const Heading = heading;
+    const editable = APPROVED_EDITORIAL_PRODUCT_IDS.has(product.source_id);
+    const value = editorialValue(product);
+    return <li className="rounded-2xl bg-brand-pink/10 p-4" key={product.id}>
+      <Heading className="font-semibold">{product.name}</Heading>
+      {(categoryName || subcategoryName) && <p className="mt-1 text-xs text-brand-ink/70">Clasificación privada · {categoryName}{subcategoryName ? ` / ${subcategoryName}` : ""}</p>}
+      {product.aliases.length > 0 && <p className="mt-1 text-sm">También conocido como: {product.aliases.join(", ")}</p>}
+      {product.description && <p className="mt-2 text-sm"><strong>Información base aprobada:</strong> {product.description}</p>}
+      {product.option_groups.map((group) => <div className="mt-3 text-sm" key={group.name}><strong>{group.name}:</strong> {group.options.join(", ")}</div>)}
+      {editable && <div className="mt-4 border-t border-brand-ink/10 pt-3">
+        <p className="text-xs font-semibold text-brand-ink/70">Descripción preliminar · No publicada</p>
+        {product.editorial_description_draft ? <p className="mt-1 whitespace-pre-wrap text-sm">{product.editorial_description_draft}</p> : <p className="mt-1 text-sm text-brand-ink/70">Descripción comercial pendiente de completar</p>}
+        <label className="mt-3 grid gap-1 text-sm font-semibold">Descripción preliminar
+          <textarea className="min-h-24 rounded-xl border border-brand-ink/20 bg-white px-3 py-2 font-normal" maxLength={1000} value={value} onChange={(event) => setEditorialForms((forms) => ({ ...forms, [product.id]: event.target.value }))} disabled={editorialBusy[product.id]} />
+        </label>
+        {editorialMessages[product.id] && <p className="mt-2 text-sm" role={editorialMessages[product.id].startsWith("Descripción guardada") ? "status" : "alert"}>{editorialMessages[product.id]}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="button-primary min-h-10 px-4 disabled:opacity-50" disabled={editorialBusy[product.id]} onClick={() => saveEditorialDescription(product)} type="button">{editorialBusy[product.id] ? "Guardando…" : "Guardar descripción"}</button>
+          <button className="min-h-10 rounded-full border border-brand-ink/20 bg-white px-4 font-semibold disabled:opacity-50" disabled={editorialBusy[product.id]} onClick={() => cancelEditorialEdit(product)} type="button">Cancelar cambios</button>
+          {product.editorial_description_draft && <button className="min-h-10 rounded-full border border-brand-ink/20 bg-white px-4 font-semibold disabled:opacity-50" disabled={editorialBusy[product.id]} onClick={() => setEditorialForms((forms) => ({ ...forms, [product.id]: "" }))} type="button">Descartar descripción guardada</button>}
+        </div>
+      </div>}
+      <p className="mt-2 text-xs text-brand-ink/60">Borrador · No publicado</p>
+    </li>;
+  }
+
   async function submitCategoryDraft(event) {
     event.preventDefault();
     setCategoryDraftError(null);
@@ -413,7 +499,24 @@ export default function AdminCatalogDashboard() {
           <p className="mb-4 rounded-2xl border border-amber-900/20 bg-amber-50 p-4 text-sm text-amber-950">Preparación privada · Borradores · No publicado. Esta vista no habilita pedidos ni cambia el catálogo público.</p>
           {hierarchyState.status === "loading" && <p role="status">Cargando estructura privada…</p>}
           {hierarchyState.status === "error" && <div role="alert"><p>{getAdminCatalogErrorMessage(hierarchyState.error)}</p><button className="mt-3 underline" onClick={() => { const next = hierarchyRetry + 1; setHierarchyState({ status: "loading", items: [], error: null }); setHierarchyRetry(next); }} type="button">Reintentar</button></div>}
-          {hierarchyState.status === "success" && (hierarchyState.items.length === 0 ? <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">No hay estructura de catálogo privada cargada.</p> : <div className="grid gap-5">{hierarchyState.items.map((category) => <section className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={category.id}><h2 className="font-serif text-2xl font-semibold">{category.name} <span className="text-xs font-sans text-brand-ink/60">· Borrador</span></h2>{category.subcategories.map((subcategory) => <div className="mt-5 border-l-2 border-brand-pink pl-4" key={subcategory.id}><h3 className="font-serif text-xl font-semibold">{subcategory.name} <span className="text-xs font-sans text-brand-ink/60">· Subcategoría preliminar</span></h3><ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{subcategory.products.map((product) => <li className="rounded-2xl bg-brand-pink/10 p-4" key={product.id}><h4 className="font-semibold">{product.name}</h4>{product.aliases.length > 0 && <p className="mt-1 text-sm">También conocido como: {product.aliases.join(", ")}</p>}{product.description && <p className="mt-1 text-sm">{product.description}</p>}{product.option_groups.map((group) => <div className="mt-3 text-sm" key={group.name}><strong>{group.name}:</strong> {group.options.join(", ")}</div>)}<p className="mt-2 text-xs text-brand-ink/60">Borrador · No publicado</p></li>)}</ul></div>)}{category.products.length > 0 && <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{category.products.map((product) => <li className="rounded-2xl bg-brand-pink/10 p-4" key={product.id}><h3 className="font-semibold">{product.name}</h3>{product.aliases.length > 0 && <p className="mt-1 text-sm">También conocido como: {product.aliases.join(", ")}</p>}{product.description && <p className="mt-1 text-sm">{product.description}</p>}{product.option_groups.map((group) => <div className="mt-3 text-sm" key={group.name}><strong>{group.name}:</strong> {group.options.join(", ")}</div>)}<p className="mt-2 text-xs text-brand-ink/60">Borrador · No publicado</p></li>)}</ul>}</section>)}</div>)}
+          {hierarchyState.status === "success" && (hierarchyState.items.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">No hay estructura de catálogo privada cargada.</p>
+          ) : (
+            <div className="grid gap-5">
+              {hierarchyState.items.map((category) => (
+                <section className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm" key={category.id}>
+                  <h2 className="font-serif text-2xl font-semibold">{category.name} <span className="text-xs font-sans text-brand-ink/60">· Borrador</span></h2>
+                  {category.subcategories.map((subcategory) => (
+                    <div className="mt-5 border-l-2 border-brand-pink pl-4" key={subcategory.id}>
+                      <h3 className="font-serif text-xl font-semibold">{subcategory.name} <span className="text-xs font-sans text-brand-ink/60">· Subcategoría preliminar</span></h3>
+                      <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{subcategory.products.map((product) => renderProductCard(product, "h4", category.name, subcategory.name))}</ul>
+                    </div>
+                  ))}
+                  {category.products.length > 0 && <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{category.products.map((product) => renderProductCard(product, "h3", category.name, null))}</ul>}
+                </section>
+              ))}
+            </div>
+          ))}
         </section>
       ) : resource === "category-drafts" ? (
         <section aria-label="Categorías preliminares privadas" aria-live="polite" aria-busy={categoryDraftsStatus === "loading"}>

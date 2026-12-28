@@ -62,6 +62,17 @@ class AdminProductDraftUpdate(BaseModel):
         return self
 
 
+class AdminEditorialDescriptionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    editorial_description_draft: str | None = Field(..., max_length=1000)
+
+    @field_validator("editorial_description_draft", mode="before")
+    @classmethod
+    def trim_editorial_description(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
 class AdminDraftOptionGroup(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -81,6 +92,7 @@ class AdminProductDraft(BaseModel):
     aliases: list[str] = Field(default_factory=list)
     option_groups: list[AdminDraftOptionGroup] = Field(default_factory=list)
     source_id: str | None = None
+    editorial_description_draft: str | None = None
     status: Literal["draft"]
     created_at: datetime
     updated_at: datetime

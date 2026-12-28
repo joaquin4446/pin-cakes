@@ -14,6 +14,8 @@ class AdminDraftProductNode(BaseModel):
     id: str
     name: str
     description: str
+    source_id: str | None = None
+    editorial_description_draft: str | None = None
     aliases: list[str]
     option_groups: list[AdminDraftOptionGroup]
     status: str

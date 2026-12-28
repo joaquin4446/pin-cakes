@@ -138,6 +138,14 @@ La validación pendiente se completó en una corrida separada en TEST, usando Mo
 
 Al terminar se apagó el gate de borradores y el helper eliminó exclusivamente la cuenta ADMIN temporal y las sesiones de su ejecución. Conteos finales Mongo: categorías/subcategorías/productos privados 3/2/18; colecciones públicas `categories`/`products` 0/0; cuenta y sesiones temporales 0. No se reejecutó el importador ni se modificó catálogo en 8C.5. Pedidos TEST permanecieron deshabilitados y los procesos locales iniciados para la prueba se detuvieron. Esta evidencia visual sustituye el límite pendiente de UI registrado arriba para 8C.4; no altera el alcance del catálogo ni autoriza publicación o pedidos.
 
+## Etapa 8D.1 — descripciones editoriales preliminares privadas
+
+- `PATCH /api/admin/catalog/drafts/{draft_id}/editorial-description` guarda o limpia `editorial_description_draft` (hasta 1000 caracteres; `null` limpia el valor) solo para un producto privado `draft` cuyo `source_id` esté en la allowlist exacta de los 18 productos del manifiesto. Requiere ADMIN activo, gate local seguro, peer loopback, Origin confiable y CSRF. ID inexistente/no aprobado responde 404 y fallos Mongo 503 genérico.
+- La interfaz distingue «Información base aprobada» del texto «Descripción preliminar · No publicada»; nombre y clasificación se muestran en solo lectura. Guardar vacío descarta el texto persistido; cancelar revierte los cambios locales sin escribir. Los errores conservan el texto en el formulario y las solicitudes obsoletas se cancelan al cambiar de cuenta.
+- PATCH/DELETE genéricos quedan filtrados atómicamente a `source_id: null`, protegiendo productos importados. El importador idempotente conserva el campo editorial y no lo agrega al contenido poseído por el manifiesto.
+- No se altera el manifiesto ni se escribe en `products`/`categories`; no se habilitan publicación, pedidos ni pagos. Validación automatizada: backend `pytest` 178 passed, Ruff limpio, `pip check` correcto; frontend `npm test` 68 passed, lint y build correctos.
+- Comprobación focalizada de Mongo local en `pin_cakes_catalog_8c3_test`: se guardó un texto sintético temporal para `product-vainilla`, se confirmó lectura persistida y se restauró exactamente el estado previo (campo ausente). Conteos finales privados 3/2/18 y públicos 0/0. Se limpió selectivamente el ADMIN sintético y sus sesiones. Esta comprobación no valida el endpoint HTTP autenticado ni el recorrido visual; no se completó login/navegación para 8D.1. Pedidos TEST permanecieron apagados.
+
 ## Validación local ADMIN aislada (Etapa 8A.6)
 
 El workflow siguiente es solo para el navegador local y la base exacta `pin_cakes_admin_8a6_test`. No usar `.env`, una URI remota, `pin_cakes_catalog_demo`, datos personales, ni habilitar pedidos TEST. El helper no modifica el registro público y falla cerrado si no coincide todo el target.

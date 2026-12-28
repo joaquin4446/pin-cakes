@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminProductDraft } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, ADMIN_HOME_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -194,7 +194,7 @@ test("obtiene y valida jerarquía privada con opciones allowlisted", async () =>
   const payload = [{
     id: "cat", name: "Tortas", status: "draft", products: [],
     subcategories: [{ id: "sub", name: "Tradicionales", status: "draft", products: [{
-      id: "prod", name: "Vainilla", description: "", aliases: [], status: "draft",
+      id: "prod", name: "Vainilla", description: "", source_id: "product-vainilla", editorial_description_draft: null, aliases: [], status: "draft",
       option_groups: [{ name: "Rellenos", options: ["Sin relleno"] }],
     }] }],
   }];
@@ -211,6 +211,23 @@ test("obtiene y valida jerarquía privada con opciones allowlisted", async () =>
   await withMockedFetch(async () => Response.json([{ ...payload[0], status: "published" }]), async () => {
     await assert.rejects(getAdminDraftHierarchy(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
   });
+});
+
+test("guarda descripción editorial solo mediante PATCH privado y valida el resultado", async () => {
+  let call;
+  await withMockedFetch(async (url, options) => {
+    call = { url: String(url), options };
+    return Response.json({ id: "product-object-id", editorial_description_draft: "Texto preliminar" });
+  }, async () => {
+    await updateAdminEditorialDescription("product-object-id", "Texto preliminar", "csrf-token");
+  });
+  assert.match(call.url, /\/drafts\/product-object-id\/editorial-description$/);
+  assert.equal(call.options.method, "PATCH");
+  assert.equal(call.options.credentials, "include");
+  assert.equal(call.options.cache, "no-store");
+  assert.equal(call.options.headers["X-CSRF-Token"], "csrf-token");
+  assert.deepEqual(JSON.parse(call.options.body), { editorial_description_draft: "Texto preliminar" });
+  await assert.rejects(updateAdminEditorialDescription("id", "x".repeat(1001), "csrf"), TypeError);
 });
 
 test("valida estrictamente categoría preliminar y convierte errores HTTP en mensajes neutros", async () => {
@@ -396,6 +413,19 @@ test("la pestaña de categorías preliminares crea/edita/cancela sin reemplazar 
   assert.match(source, /Conservamos el contenido del formulario/);
   assert.match(source, /Borrador · No publicado/);
   assert.match(source, /getAdminActiveCategories\(\{ signal: controller\.signal \}\)/);
+});
+
+test("la estructura privada edita solo IDs aprobados y conserva la clasificación como solo lectura", async () => {
+  const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
+  assert.match(source, /APPROVED_EDITORIAL_PRODUCT_IDS = new Set\(\[/);
+  assert.match(source, /const editable = APPROVED_EDITORIAL_PRODUCT_IDS\.has\(product\.source_id\)/);
+  assert.match(source, /Clasificación privada · \{categoryName\}/);
+  assert.match(source, /renderProductCard\(product, "h4", category\.name, subcategory\.name\)/);
+  assert.match(source, /renderProductCard\(product, "h3", category\.name, null\)/);
+  assert.match(source, /Cancelar cambios/);
+  assert.match(source, /Descartar descripción guardada/);
+  assert.match(source, /setEditorialForms\(\(forms\) => \(\{ \.\.\.forms, \[product\.id\]: "" \}\)\)/);
+  assert.match(source, /await updateAdminEditorialDescription\(product\.id, value \|\| null/);
 });
 
 test("la confirmación de borrado no llama DELETE al cancelar y bloquea repetición", async () => {

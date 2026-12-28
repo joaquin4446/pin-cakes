@@ -5,6 +5,19 @@ from bson import ObjectId
 from pymongo import DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
+APPROVED_PRODUCT_SOURCE_IDS = frozenset({
+    "product-imperial", "product-tres-leches", "product-quesitorta",
+    "product-brazo-gitano", "product-torta-de-parchita", "product-vainilla",
+    "product-chocolate", "product-marmoleada", "product-red-velvet",
+    "product-torta-de-pina", "product-torta-de-limon", "product-galletas-new-york",
+    "product-pasta-seca", "product-quesillo", "product-tartaleta-de-frutas",
+    "product-gelatina-mosaico", "product-gelatina-arcoiris", "product-gelatina-sencilla",
+})
+
+
+def is_approved_product_source(source_id: Any) -> bool:
+    return source_id in APPROVED_PRODUCT_SOURCE_IDS
+
 
 class InvalidDraftCategoryError(ValueError):
     """Raised when a draft references an unavailable demo or private category."""
@@ -102,7 +115,7 @@ async def update_product_draft(
             update_fields["category_draft_id"] = None
     update_fields["updated_at"] = datetime.now(UTC)
     return await database["catalog_product_drafts"].find_one_and_update(
-        {"_id": draft_id, "status": "draft"},
+        {"_id": draft_id, "status": "draft", "source_id": None},
         {"$set": update_fields},
         return_document=ReturnDocument.AFTER,
     )
@@ -110,9 +123,29 @@ async def update_product_draft(
 
 async def delete_product_draft(database: AsyncDatabase, *, draft_id: ObjectId) -> bool:
     result = await database["catalog_product_drafts"].delete_one(
-        {"_id": draft_id, "status": "draft"}
+        {"_id": draft_id, "status": "draft", "source_id": None}
     )
     return result.deleted_count == 1
+
+
+async def update_editorial_description_draft(
+    database: AsyncDatabase,
+    *,
+    draft_id: ObjectId,
+    description: str | None,
+) -> dict[str, Any] | None:
+    return await database["catalog_product_drafts"].find_one_and_update(
+        {
+            "_id": draft_id,
+            "status": "draft",
+            "source_id": {"$in": list(APPROVED_PRODUCT_SOURCE_IDS)},
+        },
+        {"$set": {
+            "editorial_description_draft": description,
+            "updated_at": datetime.now(UTC),
+        }},
+        return_document=ReturnDocument.AFTER,
+    )
 
 
 def serialize_product_draft(document: dict[str, Any]) -> dict[str, Any]:
@@ -126,6 +159,7 @@ def serialize_product_draft(document: dict[str, Any]) -> dict[str, Any]:
         "aliases": document.get("aliases", []),
         "option_groups": document.get("option_groups", []),
         "source_id": document.get("source_id"),
+        "editorial_description_draft": document.get("editorial_description_draft"),
         "status": "draft",
         "created_at": document["created_at"],
         "updated_at": document["updated_at"],

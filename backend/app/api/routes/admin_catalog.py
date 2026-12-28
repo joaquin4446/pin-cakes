@@ -27,8 +27,10 @@ from app.repositories.admin_product_drafts import (
     InvalidDraftCategoryError,
     create_product_draft,
     delete_product_draft,
+    is_approved_product_source,
     list_product_drafts,
     serialize_product_draft,
+    update_editorial_description_draft,
     update_product_draft,
 )
 from app.repositories.catalog import list_admin_categories, list_admin_products
@@ -40,6 +42,7 @@ from app.schemas.admin_category_drafts import (
     AdminCategoryDraftUpdate,
 )
 from app.schemas.admin_product_drafts import (
+    AdminEditorialDescriptionUpdate,
     AdminProductDraft,
     AdminProductDraftCreate,
     AdminProductDraftPage,
@@ -208,7 +211,41 @@ async def patch_product_draft(
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
     if draft is None:
+        try:
+            existing = await database["catalog_product_drafts"].find_one(
+                {"_id": ObjectId(draft_id), "status": "draft"}
+            )
+        except (PyMongoError, TimeoutError, OSError) as exc:
+            raise _database_unavailable() from exc
+        if existing is not None and is_approved_product_source(existing.get("source_id")):
+            raise HTTPException(status_code=409, detail="Approved product fields are protected")
         raise HTTPException(status_code=404, detail="Draft not found")
+    return serialize_product_draft(draft)
+
+
+@router.patch("/drafts/{draft_id}/editorial-description", response_model=AdminProductDraft)
+async def patch_editorial_description_draft(
+    draft_id: str,
+    payload: AdminEditorialDescriptionUpdate,
+    request: Request,
+    _admin: AdminDep,
+    _drafts_enabled: DraftsEnabledDep,
+    context: AuthContextDep,
+    database: DatabaseDep,
+    csrf_header: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> dict:
+    if not ObjectId.is_valid(draft_id):
+        raise HTTPException(status_code=422, detail="Invalid draft ID")
+    require_trusted_origin(request)
+    require_csrf(context, csrf_header)
+    try:
+        draft = await update_editorial_description_draft(
+            database, draft_id=ObjectId(draft_id), description=payload.editorial_description_draft
+        )
+    except (PyMongoError, TimeoutError, OSError) as exc:
+        raise _database_unavailable() from exc
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Approved draft not found")
     return serialize_product_draft(draft)
 
 
@@ -231,6 +268,14 @@ async def delete_admin_product_draft(
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
     if not deleted:
+        try:
+            existing = await database["catalog_product_drafts"].find_one(
+                {"_id": ObjectId(draft_id), "status": "draft"}
+            )
+        except (PyMongoError, TimeoutError, OSError) as exc:
+            raise _database_unavailable() from exc
+        if existing is not None and is_approved_product_source(existing.get("source_id")):
+            raise HTTPException(status_code=409, detail="Approved product fields are protected")
         raise HTTPException(status_code=404, detail="Draft not found")
 
 
