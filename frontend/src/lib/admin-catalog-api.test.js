@@ -415,17 +415,17 @@ test("la pestaña de categorías preliminares crea/edita/cancela sin reemplazar 
   assert.match(source, /getAdminActiveCategories\(\{ signal: controller\.signal \}\)/);
 });
 
-test("la estructura privada edita solo IDs aprobados y conserva la clasificación como solo lectura", async () => {
+test("la bandeja editorial mantiene un único editor y conserva campos aprobados como solo lectura", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
-  assert.match(source, /APPROVED_EDITORIAL_PRODUCT_IDS = new Set\(\[/);
-  assert.match(source, /const editable = APPROVED_EDITORIAL_PRODUCT_IDS\.has\(product\.source_id\)/);
-  assert.match(source, /Clasificación privada · \{categoryName\}/);
-  assert.match(source, /renderProductCard\(product, "h4", category\.name, subcategory\.name\)/);
-  assert.match(source, /renderProductCard\(product, "h3", category\.name, null\)/);
-  assert.match(source, /Cancelar cambios/);
-  assert.match(source, /Descartar descripción guardada/);
-  assert.match(source, /setEditorialForms\(\(forms\) => \(\{ \.\.\.forms, \[product\.id\]: "" \}\)\)/);
-  assert.match(source, /await updateAdminEditorialDescription\(product\.id, value \|\| null/);
+  assert.match(source, /flattenApprovedEditorialProducts\(hierarchyState\.items\)/);
+  assert.match(source, /Clasificación privada · \{selectedEditorialProduct\.categoryName\}/);
+  assert.match(source, /Descripción original aprobada \(solo lectura\)/);
+  assert.match(source, /Alias aprobado \(solo lectura\)/);
+  assert.match(source, /aprobados \(solo lectura\)/);
+  assert.match(source, /Cancelar<\/button>/);
+  assert.match(source, /Limpiar descripción preliminar/);
+  assert.match(source, /updateAdminEditorialDescription\(product\.id, value \|\| null/);
+  assert.doesNotMatch(source, /renderProductCard/);
 });
 
 test("la confirmación de borrado no llama DELETE al cancelar y bloquea repetición", async () => {
