@@ -132,6 +132,12 @@ python backend/scripts/manage_catalog_validation_admin.py cleanup --database pin
 
 Validación automatizada de cierre de esta continuación: backend `pytest` (174 passed), Ruff limpio y `pip check` sin dependencias rotas; frontend `npm test` (66 passed), ESLint y build de producción correctos. Estas pruebas no sustituyen la comprobación de UI indicada como pendiente.
 
+### Continuación 8C.5 — sesión ADMIN y verificación visual
+
+La validación pendiente se completó en una corrida separada en TEST, usando MongoDB local y la misma DB exacta. El health respondió 200, el preflight CORS desde `http://127.0.0.1:3000` fue aceptado con credenciales, el endpoint protegido de jerarquía respondió 401 sin sesión y 200 con la sesión ADMIN temporal. En el navegador se abrió «Estructura privada» y se observó el árbol completo (3 categorías, 2 subcategorías, 18 productos), alias, descripción, grupos de opciones y rótulos de borrador/no publicado; el contenido coincidió con el manifiesto aprobado. Logout respondió 204.
+
+Al terminar se apagó el gate de borradores y el helper eliminó exclusivamente la cuenta ADMIN temporal y las sesiones de su ejecución. Conteos finales Mongo: categorías/subcategorías/productos privados 3/2/18; colecciones públicas `categories`/`products` 0/0; cuenta y sesiones temporales 0. No se reejecutó el importador ni se modificó catálogo en 8C.5. Pedidos TEST permanecieron deshabilitados y los procesos locales iniciados para la prueba se detuvieron. Esta evidencia visual sustituye el límite pendiente de UI registrado arriba para 8C.4; no altera el alcance del catálogo ni autoriza publicación o pedidos.
+
 ## Validación local ADMIN aislada (Etapa 8A.6)
 
 El workflow siguiente es solo para el navegador local y la base exacta `pin_cakes_admin_8a6_test`. No usar `.env`, una URI remota, `pin_cakes_catalog_demo`, datos personales, ni habilitar pedidos TEST. El helper no modifica el registro público y falla cerrado si no coincide todo el target.
