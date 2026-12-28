@@ -161,6 +161,7 @@ def _category(name: str, **extra: Any) -> dict[str, Any]:
 
 def _client(role: str | None, database: Any, *, drafts_enabled: bool = False) -> TestClient:
     app = create_app(Settings(
+        environment="development",
         admin_product_drafts_enabled=drafts_enabled,
         mongodb_uri="mongodb://127.0.0.1:27017/",
         mongodb_uri_alias=None,
@@ -845,6 +846,7 @@ def test_admin_product_draft_delete_database_failure_is_generic_503() -> None:
 def test_admin_catalog_cors_preflight_allows_delete_for_configured_origin() -> None:
     database = Database()
     settings = Settings(
+        environment="development",
         admin_product_drafts_enabled=True,
         mongodb_uri="mongodb://127.0.0.1:27017/",
         mongodb_uri_alias=None,

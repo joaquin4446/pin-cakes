@@ -99,7 +99,38 @@ python -m scripts.import_approved_catalog --apply
 
 - El importador compara todos los `source_id` y contenido esperado antes de insertar; conflicto previo se rechaza sin sobrescribir. Usa índices únicos sparse para identidad del manifiesto, inserción idempotente y recuperación controlada de duplicados concurrentes. No ejecuta `drop_database`, `drop_collection`, ni escribe en `products`/`categories`. Como con cualquier secuencia de escrituras Mongo no transaccional, una falla de infraestructura a mitad del apply puede dejar inserciones parciales; una nueva corrida segura continúa los registros idénticos.
 - Conteo del manifiesto: 3 categorías, 2 subcategorías y 18 productos; no incluye precios, inventario, disponibilidad, imágenes ni datos para pedidos. Cuatro productos poseen grupos de opciones aprobados, en el ámbito exacto declarado por el manifiesto.
-- Las pruebas actuales usan dobles de base de datos y prueban dry-run sin escrituras, conteos, repetición idempotente, conflictos preflight y aislamiento de colecciones. No se ejecutó Mongo real; no tratar los tests fake como evidencia de integración o persistencia real.
+- La validación automatizada de la etapa 8C.3 usa dobles para dry-run, conteos, idempotencia, conflictos y aislamiento; la importación real documentada en 8C.4 es evidencia separada de persistencia Mongo.
+
+## Validación local del catálogo aprobado (Etapa 8C.4)
+
+8C.3 se integró en `main` por fast-forward (base `99a869128c3d216ea3568f87624296c866d8c877`). La rama de validación `feature/private-catalog-live-validation-8c4` añadió guardas/configuración de validación local, claves `normalized_name` compatibles con el CRUD de categorías y un helper acotado para preparar/limpiar un ADMIN sintético. No se alteran `.env` ni el manifiesto aprobado.
+
+La validación real se ejecutó contra MongoDB local en `mongodb://127.0.0.1:27017/`, base `pin_cakes_catalog_8c3_test`, con `environment=test` y `PINCAKES_TEST_ORDER_API_ENABLED=false`. El preflight no reportó conflictos. `--apply` insertó 3 categorías, 2 subcategorías y 18 productos en las colecciones privadas `catalog_category_drafts`, `catalog_subcategory_drafts` y `catalog_product_drafts`; los documentos quedaron en estado `draft`. La lectura posterior desde Mongo comprobó las tres claves normalizadas, las referencias de jerarquía del manifiesto, la ausencia de campos comerciales y una segunda importación idempotente sin nuevas inserciones. Las colecciones públicas `products` y `categories` permanecieron vacías antes y después, con el mismo fingerprint de colección vacía (`4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945`).
+
+El helper `scripts/manage_catalog_validation_admin.py` está fijado al target anterior. `prepare` requiere autorización explícita, gate de borradores habilitado y contraseña ingresada dos veces mediante prompt oculto; `cleanup` requiere gate apagado, servicios locales detenidos y run ID válido. La limpieza verifica marcadores/identidad y elimina solo el ADMIN sintético de esa corrida y sus sesiones; nunca toca las colecciones del catálogo. Los dos ADMIN temporales de las tentativas de UI fueron limpiados selectivamente; una comprobación idempotente posterior encontró cero registros de la corrida ya limpiada. No reutilizar contraseñas previas ni guardarlas en URL, logs o documentación.
+
+Ejemplo para configurar una PowerShell dedicada (no copiar valores a `.env`):
+
+```powershell
+$env:PINCAKES_ENVIRONMENT='test'
+$env:PINCAKES_TEST_ORDER_API_ENABLED='false'
+$env:PINCAKES_ADMIN_PRODUCT_DRAFTS_ENABLED='true'
+$env:PINCAKES_MONGODB_URI='mongodb://127.0.0.1:27017/'
+$env:PINCAKES_MONGODB_DATABASE='pin_cakes_catalog_8c3_test'
+$env:PINCAKES_CORS_ORIGINS='["http://localhost:3000","http://127.0.0.1:3000"]'
+Remove-Item Env:MONGODB_URI,Env:MONGODB_DATABASE -ErrorAction SilentlyContinue
+```
+
+Desde la raíz, `python backend/scripts/manage_catalog_validation_admin.py prepare --database pin_cakes_catalog_8c3_test --authorize-test-database` solicita la contraseña oculta e imprime el run ID para cleanup. Inicia Uvicorn desde `backend/` y Next desde `frontend/` solo en loopback, con la API de autenticación del navegador apuntando a `http://127.0.0.1:8000`; mantén la misma lista CORS que el origen exacto elegido para Next. No pases credenciales en la URL. Tras detener los procesos, apaga el gate y limpia la cuenta:
+
+```powershell
+$env:PINCAKES_ADMIN_PRODUCT_DRAFTS_ENABLED='false'
+python backend/scripts/manage_catalog_validation_admin.py cleanup --database pin_cakes_catalog_8c3_test --run-id <run-id> --authorize-test-database
+```
+
+**Límite de evidencia UI:** se intentó abrir `/admin/catalogo`, pero no se completó login ni se observó el árbol desde el dashboard por problemas de CORS/origen y procesos locales. Por tanto, esta etapa acredita la persistencia real en Mongo y la cobertura automatizada del endpoint/cliente, pero no afirma una validación visual o HTTP del árbol con ADMIN autenticado. Los ADMIN sintéticos de esos intentos se limpiaron. No se habilitó la API de pedidos TEST.
+
+Validación automatizada de cierre de esta continuación: backend `pytest` (174 passed), Ruff limpio y `pip check` sin dependencias rotas; frontend `npm test` (66 passed), ESLint y build de producción correctos. Estas pruebas no sustituyen la comprobación de UI indicada como pendiente.
 
 ## Validación local ADMIN aislada (Etapa 8A.6)
 

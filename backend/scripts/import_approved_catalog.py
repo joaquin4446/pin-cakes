@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from bson import ObjectId
-from pymongo import AsyncMongoClient
+from pymongo import ASCENDING, AsyncMongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.core.config import Settings, validate_pin_cakes_catalog_import_configuration
@@ -55,6 +55,16 @@ def _record(item: dict[str, Any], **relations: Any) -> dict[str, Any]:
     }
 
 
+def normalize_category_name(name: str) -> str:
+    """Keep private imported categories compatible with the admin category CRUD key."""
+    return " ".join(name.split()).casefold()
+
+
+def _same_expected(current: dict[str, Any], expected: dict[str, Any]) -> bool:
+    """Compare fields owned by the manifest, not unrelated/internal document metadata."""
+    return all(current.get(key) == value for key, value in expected.items())
+
+
 async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool = False) -> dict[str, int]:
     """Preflight all source records, then create only owned records without overwriting."""
     records = expected_records(manifest)
@@ -66,11 +76,41 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
         "subcategories": subcategory_collection,
         "products": product_collection,
     }
+    collection_documents: dict[str, list[dict[str, Any]]] = {}
+    for kind, collection in collections.items():
+        collection_documents[kind] = await collection.find({}).to_list(length=None)
+    manifest_source_ids = {
+        record["source_id"]
+        for kind_records in records.values()
+        for record in kind_records
+    }
+    for kind, documents in collection_documents.items():
+        source_ids = [doc.get("source_id") for doc in documents if doc.get("source_id") is not None]
+        if len(source_ids) != len(set(source_ids)):
+            raise CatalogImportConflict(f"duplicate source_id values already exist in {kind} drafts")
+        unexpected_sources = set(source_ids) - manifest_source_ids
+        if unexpected_sources:
+            raise CatalogImportConflict(
+                f"unexpected source_id values already exist in {kind} drafts"
+            )
     source_to_id: dict[str, Any] = {}
-    planned: dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]] = {
+    planned: dict[str, list[tuple[dict[str, Any], dict[str, Any], bool, bool]]] = {
         kind: [] for kind in records
     }
-    summaries = {kind: {"existing": 0, "to_insert": 0, "inserted": 0} for kind in records}
+    summaries = {
+        kind: {"existing": 0, "to_insert": 0, "inserted": 0}
+        for kind in records
+    }
+    summaries["categories"]["normalized_name_repair_planned"] = 0
+    category_name_keys: dict[str, str] = {}
+    category_documents = collection_documents["categories"]
+    category_ids_by_normalized_name: dict[str, list[Any]] = {}
+    for category_document in category_documents:
+        name = category_document.get("name")
+        if isinstance(name, str):
+            category_ids_by_normalized_name.setdefault(
+                normalize_category_name(name), []
+            ).append(category_document["_id"])
 
     # Complete the read-only comparison first. A conflict in any record therefore
     # cannot leave earlier records from this manifest partially imported.
@@ -80,6 +120,14 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
             relations = dict(record)
             if kind == "categories":
                 relations.pop("category_source_id", None)
+                normalized_name = normalize_category_name(relations["name"])
+                prior_source_id = category_name_keys.get(normalized_name)
+                if prior_source_id is not None and prior_source_id != record["source_id"]:
+                    raise CatalogImportConflict(
+                        f"approved categories share normalized name: {record['name']}"
+                    )
+                category_name_keys[normalized_name] = record["source_id"]
+                relations["normalized_name"] = normalized_name
             elif kind == "subcategories":
                 parent_source = relations.pop("category_source_id")
                 parent_id = source_to_id.get(parent_source)
@@ -99,26 +147,122 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
                     relations["category_draft_id"] = None
             expected = {**relations, "status": "draft"}
             current = await collection.find_one({"source_id": record["source_id"]})
+            repair_normalized_name = False
+            if kind == "categories":
+                conflicting_ids = [
+                    candidate_id
+                    for candidate_id in category_ids_by_normalized_name.get(
+                        expected["normalized_name"], []
+                    )
+                    if current is None or candidate_id != current["_id"]
+                ]
+                if conflicting_ids:
+                    raise CatalogImportConflict(
+                        "normalized category name already belongs to another draft "
+                        f"(source ID: {record['source_id']})"
+                    )
+                matching_ids = category_ids_by_normalized_name.get(
+                    expected["normalized_name"], []
+                )
+                if current is None and matching_ids:
+                    raise CatalogImportConflict(
+                        "normalized category name already belongs to a manual or legacy draft "
+                        f"(source ID: {record['source_id']})"
+                    )
             if current is not None:
                 source_to_id[record["source_id"]] = current["_id"]
-                if any(current.get(key) != value for key, value in expected.items()):
+                compare_expected = dict(expected)
+                if (
+                    kind == "categories"
+                    and current.get("normalized_name") is None
+                    and current.get("name") == record["name"]
+                ):
+                    compare_expected.pop("normalized_name")
+                    repair_normalized_name = True
+                if not _same_expected(current, compare_expected):
                     raise CatalogImportConflict(f"source ID conflict: {record['source_id']}")
+                if repair_normalized_name:
+                    summaries[kind]["normalized_name_repair_planned"] += 1
                 summaries[kind]["existing"] += 1
             else:
                 source_to_id[record["source_id"]] = ObjectId()
                 summaries[kind]["to_insert"] += 1
-            planned[kind].append((record, expected, current is None))
+            planned[kind].append((record, expected, current is None, repair_normalized_name))
 
     if apply:
+        planned_category_ids = {
+            source_to_id[record["source_id"]]
+            for record, _expected, _needs_insert, repair in planned["categories"]
+            if repair
+        }
+        normalized_name_owners: dict[str | None, str] = {}
+        for document in category_documents:
+            document_id = document["_id"]
+            normalized = document.get("normalized_name")
+            if document_id in planned_category_ids:
+                source_id = document.get("source_id")
+                expected = next(
+                    value
+                    for record, value, _insert, repair in planned["categories"]
+                    if repair and record["source_id"] == source_id
+                )
+                normalized = expected["normalized_name"]
+            key = normalized if isinstance(normalized, str) else None
+            prior = normalized_name_owners.get(key)
+            if prior is not None:
+                raise CatalogImportConflict(
+                    "category normalized-name unique index cannot be created safely "
+                    f"(duplicate key for {prior} and {document.get('source_id', 'manual/unknown')})"
+                )
+            normalized_name_owners[key] = document.get("source_id", "manual/unknown")
+        for record, expected, needs_insert, _repair in planned["categories"]:
+            if not needs_insert:
+                continue
+            key = expected["normalized_name"]
+            prior = normalized_name_owners.get(key)
+            if prior is not None:
+                raise CatalogImportConflict(
+                    "category normalized-name unique index conflict before write "
+                    f"(approved {record['source_id']} versus {prior})"
+                )
+            normalized_name_owners[key] = record["source_id"]
+        # Only repair rows proven to belong to this manifest. Do this before
+        # building the category unique index so a partial 8C.3 run with multiple
+        # legacy rows missing normalized_name can be recovered safely.
+        for record, expected, _needs_insert, repair_normalized_name in planned["categories"]:
+            if not repair_normalized_name:
+                continue
+            repaired = await category_collection.update_one(
+                {
+                    "_id": source_to_id[record["source_id"]],
+                    "source_id": record["source_id"],
+                    "name": record["name"],
+                    "normalized_name": None,
+                },
+                {"$set": {"normalized_name": expected["normalized_name"]}},
+            )
+            if repaired.matched_count != 1:
+                raise CatalogImportConflict(
+                    f"owned category changed before normalized-name repair: {record['source_id']}"
+                )
+            summaries["categories"]["normalized_name_repaired"] = (
+                summaries["categories"].get("normalized_name_repaired", 0) + 1
+            )
         for collection in collections.values():
             await collection.create_index(
-                [("source_id", 1)], unique=True, sparse=True, name="approved_source_id_unique"
+                [("source_id", ASCENDING)], unique=True, sparse=True, name="approved_source_id_unique"
             )
+        await category_collection.create_index(
+            [("normalized_name", ASCENDING)],
+            unique=True,
+            name="category_draft_normalized_name_unique",
+        )
         for kind in ("categories", "subcategories", "products"):
             collection = collections[kind]
-            for record, preflight_expected, needs_insert in planned[kind]:
+            for record, expected, needs_insert, repair_normalized_name in planned[kind]:
                 if not needs_insert:
                     continue
+                preflight_expected = expected
                 # Resolve relation IDs again because another safe importer may have
                 # won a source-ID insert race for a parent since preflight.
                 expected = dict(preflight_expected)
@@ -140,21 +284,32 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
                     summaries[kind]["inserted"] += 1
                 except DuplicateKeyError:
                     raced = await collection.find_one({"source_id": record["source_id"]})
-                    if raced is None or any(raced.get(key) != value for key, value in expected.items()):
+                    if raced is None:
+                        name_owner = (
+                            await collection.find_one({"normalized_name": expected["normalized_name"]})
+                            if kind == "categories"
+                            else None
+                        )
+                        if name_owner is not None:
+                            raise CatalogImportConflict(
+                                "normalized category name was concurrently claimed by another draft"
+                            )
+                        raise CatalogImportConflict(
+                            f"concurrent source ID conflict: {record['source_id']}"
+                        )
+                    if not _same_expected(raced, expected):
                         raise CatalogImportConflict(f"concurrent source ID conflict: {record['source_id']}")
                     source_to_id[record["source_id"]] = raced["_id"]
                     summaries[kind]["existing"] += 1
-    if not apply:
-        return {kind: sum(values.values()) for kind, values in summaries.items()} | {
-            f"{kind}_{key}": value for kind, values in summaries.items() for key, value in values.items()
-        }
-    return {kind: sum(values.values()) for kind, values in summaries.items()} | {
+    return {kind: values["existing"] + values["to_insert"] for kind, values in summaries.items()} | {
         f"{kind}_{key}": value for kind, values in summaries.items() for key, value in values.items()
     }
 
 
 async def run(*, apply: bool) -> None:
-    settings = Settings()
+    # Import execution must not inherit an unrelated developer .env file.
+    # The caller supplies explicit process environment variables for this target.
+    settings = Settings(_env_file=None)
     validate_pin_cakes_catalog_import_configuration(settings)
     client = AsyncMongoClient(
         settings.resolved_mongodb_uri.get_secret_value(),

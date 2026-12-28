@@ -114,7 +114,7 @@ def validate_admin_product_drafts_configuration(settings: Settings) -> None:
 
 
 def validate_pin_cakes_catalog_import_configuration(settings: Settings) -> None:
-    """Allow approved-catalog writes only to the dedicated local 8C.3 test DB."""
+    """Allow approved-catalog writes only to the dedicated local 8C validation test DB."""
     if settings.environment != "test":
         raise ValueError("approved catalog import is restricted to the test environment")
     if settings.test_order_api_enabled:
@@ -123,6 +123,18 @@ def validate_pin_cakes_catalog_import_configuration(settings: Settings) -> None:
         raise ValueError("approved catalog import requires the dedicated 8C.3 test database")
     if not _LOCAL_TEST_MONGODB_URI.fullmatch(settings.resolved_mongodb_uri.get_secret_value()):
         raise ValueError("approved catalog import requires a plain local MongoDB URI")
+
+
+def validate_pin_cakes_catalog_validation_configuration(settings: Settings) -> None:
+    """Allow 8C.4 admin validation only on its explicit isolated TEST target."""
+    if settings.environment != "test":
+        raise ValueError("catalog admin validation is restricted to the test environment")
+    if settings.test_order_api_enabled:
+        raise ValueError("catalog admin validation requires the test order API to be disabled")
+    if settings.resolved_mongodb_database != "pin_cakes_catalog_8c3_test":
+        raise ValueError("catalog admin validation requires the dedicated 8C.3 test database")
+    if not _LOCAL_TEST_MONGODB_URI.fullmatch(settings.resolved_mongodb_uri.get_secret_value()):
+        raise ValueError("catalog admin validation requires a plain local MongoDB URI")
 
 
 def _is_local_http_origin(value: str) -> bool:

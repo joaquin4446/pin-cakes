@@ -9,8 +9,13 @@ import pytest
 from bson import ObjectId
 from pydantic import SecretStr
 
-from app.core.config import Settings, validate_pin_cakes_catalog_import_configuration
+from app.core.config import (
+    Settings,
+    validate_pin_cakes_catalog_import_configuration,
+    validate_pin_cakes_catalog_validation_configuration,
+)
 from scripts.import_approved_catalog import CatalogImportConflict, import_catalog
+from scripts.manage_catalog_validation_admin import build_admin_user, validate_owned_user
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / "specs" / "PIN_CAKES_CATALOG_V1.json"
@@ -19,14 +24,52 @@ MANIFEST_PATH = ROOT / "specs" / "PIN_CAKES_CATALOG_V1.json"
 class FakeCollection:
     def __init__(self) -> None:
         self.documents: list[dict[str, Any]] = []
-        self.index_calls = 0
+        self.index_calls: list[tuple[Any, dict[str, Any]]] = []
 
-    async def create_index(self, *_args: Any, **_kwargs: Any) -> str:
-        self.index_calls += 1
+    async def create_index(self, keys: Any, **kwargs: Any) -> str:
+        self.index_calls.append((keys, kwargs))
         return "source_id_unique"
 
     async def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
-        return next((doc.copy() for doc in self.documents if all(doc.get(k) == v for k, v in query.items())), None)
+        return next(
+            (
+                doc.copy()
+                for doc in self.documents
+                if all(
+                    (doc.get(key) is None if value is None else doc.get(key) == value)
+                    for key, value in query.items()
+                )
+            ),
+            None,
+        )
+
+    def find(self, query: dict[str, Any]) -> Any:
+        docs = [
+            doc.copy()
+            for doc in self.documents
+            if all(doc.get(key) == value for key, value in query.items())
+        ]
+        class FakeCursor:
+            async def to_list(self, length: int | None = None) -> list[dict[str, Any]]:
+                return docs[:length]
+
+        return FakeCursor()
+
+    async def update_one(self, query: dict[str, Any], update: dict[str, Any]) -> Any:
+        document = next(
+            (
+                doc
+                for doc in self.documents
+                if all(
+                    (doc.get(key) is None if value is None else doc.get(key) == value)
+                    for key, value in query.items()
+                )
+            ),
+            None,
+        )
+        if document is not None:
+            document.update(update.get("$set", {}))
+        return type("UpdateResult", (), {"matched_count": int(document is not None)})()
 
     async def insert_one(self, document: dict[str, Any]) -> Any:
         stored = {"_id": ObjectId(), **document}
@@ -77,7 +120,7 @@ def test_import_is_read_only_by_default_then_idempotent_and_private() -> None:
     assert dry["categories_to_insert"] == 3
     assert dry["subcategories_to_insert"] == 2
     assert dry["products_to_insert"] == 18
-    assert all(collection.index_calls == 0 for collection in database.collections.values())
+    assert all(collection.index_calls == [] for collection in database.collections.values())
     assert all(not database[name].documents for name in ("catalog_category_drafts", "catalog_subcategory_drafts", "catalog_product_drafts", "products", "categories"))
 
     applied = asyncio.run(import_catalog(database, source, apply=True))
@@ -93,6 +136,62 @@ def test_import_is_read_only_by_default_then_idempotent_and_private() -> None:
     assert vanilla["subcategory_draft_id"] is not None
     assert vanilla["category_draft_id"] is None
     assert vanilla["option_groups"][0]["name"] == "Rellenos"
+    categories = database["catalog_category_drafts"].documents
+    assert {item["normalized_name"] for item in categories} == {"tortas", "postres", "gelatinas"}
+    category_name_index = next(
+        options
+        for keys, options in database["catalog_category_drafts"].index_calls
+        if keys == [("normalized_name", 1)]
+    )
+    assert category_name_index == {
+        "unique": True,
+        "name": "category_draft_normalized_name_unique",
+    }
+    tortas = next(item for item in categories if item["source_id"] == "category-tortas")
+    cold_subcategory = next(
+        item
+        for item in database["catalog_subcategory_drafts"].documents
+        if item["source_id"] == "subcategory-tortas-frias"
+    )
+    assert cold_subcategory["category_draft_id"] == tortas["_id"]
+    gelatina_product = next(
+        item
+        for item in product_docs
+        if item["source_id"] == "product-gelatina-sencilla"
+    )
+    gelatinas = next(item for item in categories if item["source_id"] == "category-gelatinas")
+    assert gelatina_product["category_draft_id"] == gelatinas["_id"]
+
+
+def test_reimport_after_normalized_name_repair_is_idempotent() -> None:
+    database = FakeDatabase()
+    database["catalog_category_drafts"].documents.append(
+        {
+            "_id": ObjectId(),
+            "source_id": "category-tortas",
+            "name": "Tortas",
+            "description": "",
+            "aliases": [],
+            "option_groups": [],
+            "category_draft_id": None,
+            "status": "draft",
+            "created_at": "keep-created",
+            "updated_at": "keep-updated",
+        }
+    )
+    source = manifest()
+    first = asyncio.run(import_catalog(database, source, apply=True))
+    second = asyncio.run(import_catalog(database, source, apply=True))
+    category = next(
+        item
+        for item in database["catalog_category_drafts"].documents
+        if item["source_id"] == "category-tortas"
+    )
+    assert first["categories_normalized_name_repaired"] == 1
+    assert second["categories_inserted"] == 0
+    assert second["products_inserted"] == 0
+    assert category["created_at"] == "keep-created"
+    assert category["updated_at"] == "keep-updated"
 
 
 def test_import_refuses_conflicting_source_id_without_overwrite() -> None:
@@ -128,6 +227,86 @@ def test_late_manifest_conflict_is_preflighted_before_any_write() -> None:
     assert len(database["catalog_product_drafts"].documents) == 1
 
 
+def test_manual_category_name_conflict_is_detected_before_any_write() -> None:
+    database = FakeDatabase()
+    database["catalog_category_drafts"].documents.append(
+        {
+            "_id": ObjectId(),
+            "name": "  TORTAS  ",
+            "description": "Manual admin category",
+            "status": "draft",
+        }
+    )
+    with pytest.raises(CatalogImportConflict, match="normalized category name"):
+        asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert len(database["catalog_category_drafts"].documents) == 1
+    assert database["catalog_subcategory_drafts"].documents == []
+    assert database["catalog_product_drafts"].documents == []
+
+
+def test_matching_name_never_claims_manual_category_as_manifest_owned() -> None:
+    database = FakeDatabase()
+    manual_id = ObjectId()
+    database["catalog_category_drafts"].documents.append(
+        {
+            "_id": manual_id,
+            "name": "Tortas",
+            "description": "",
+            "aliases": [],
+            "option_groups": [],
+            "status": "draft",
+        }
+    )
+    with pytest.raises(CatalogImportConflict, match="another draft"):
+        asyncio.run(import_catalog(database, manifest(), apply=False))
+    assert database["catalog_category_drafts"].documents[0]["_id"] == manual_id
+    assert "source_id" not in database["catalog_category_drafts"].documents[0]
+    assert database["catalog_subcategory_drafts"].documents == []
+
+
+def test_partial_owned_category_missing_normalized_name_is_repaired() -> None:
+    database = FakeDatabase()
+    owned_category_id = ObjectId()
+    database["catalog_category_drafts"].documents.append(
+        {
+            "_id": owned_category_id,
+            "source_id": "category-tortas",
+            "name": "Tortas",
+            "description": "",
+            "aliases": [],
+            "option_groups": [],
+            "category_draft_id": None,
+            "status": "draft",
+        }
+    )
+    result = asyncio.run(import_catalog(database, manifest(), apply=True))
+    repaired = database["catalog_category_drafts"].find_one({"source_id": "category-tortas"})
+    assert asyncio.run(repaired)["normalized_name"] == "tortas"
+    assert result["categories_normalized_name_repaired"] == 1
+    assert result["categories_normalized_name_repair_planned"] == 1
+    assert result["categories_inserted"] == 2
+    assert result["subcategories_inserted"] == 2
+    assert result["products_inserted"] == 18
+
+
+def test_partial_owned_category_with_modified_content_is_not_repaired_or_overwritten() -> None:
+    database = FakeDatabase()
+    database["catalog_category_drafts"].documents.append(
+        {
+            "_id": ObjectId(),
+            "source_id": "category-tortas",
+            "name": "Tortas",
+            "description": "Edited manually",
+            "status": "draft",
+        }
+    )
+    with pytest.raises(CatalogImportConflict, match="source ID conflict"):
+        asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert database["catalog_category_drafts"].documents[0]["description"] == "Edited manually"
+    assert "normalized_name" not in database["catalog_category_drafts"].documents[0]
+    assert database["catalog_subcategory_drafts"].documents == []
+
+
 def test_import_gate_requires_exact_local_test_target_and_orders_disabled() -> None:
     safe = Settings(
         environment="test", test_order_api_enabled=False,
@@ -144,3 +323,38 @@ def test_import_gate_requires_exact_local_test_target_and_orders_disabled() -> N
     for settings in unsafe:
         with pytest.raises(ValueError):
             validate_pin_cakes_catalog_import_configuration(settings)
+
+
+def test_temporary_admin_account_is_unique_and_strictly_marked() -> None:
+    run_id = "a" * 32
+    user = build_admin_user(run_id, "opaque-hash")
+    assert user["email"] == f"admin-catalog-8c4-{run_id}@example.com"
+    assert user["role"] == "ADMIN"
+    assert user["catalog_validation_run_id"] == run_id
+    validate_owned_user(user, run_id)
+    user["role"] = "CUSTOMER"
+    with pytest.raises(RuntimeError, match="ownership markers changed"):
+        validate_owned_user(user, run_id)
+
+
+def test_validation_configuration_requires_exact_target_with_admin_gate() -> None:
+    safe = Settings(
+        environment="test",
+        test_order_api_enabled=False,
+        admin_product_drafts_enabled=True,
+        mongodb_uri="mongodb://127.0.0.1:27017/",
+        mongodb_uri_alias=None,
+        mongodb_database="pin_cakes_catalog_8c3_test",
+        mongodb_database_alias=None,
+        cors_origins=["http://127.0.0.1:3000"],
+        _env_file=None,
+    )
+    validate_pin_cakes_catalog_validation_configuration(safe)
+    for unsafe in (
+        safe.model_copy(update={"mongodb_database": "other_test"}),
+        safe.model_copy(update={"test_order_api_enabled": True}),
+        safe.model_copy(update={"environment": "production"}),
+        safe.model_copy(update={"mongodb_uri_alias": SecretStr("mongodb://remote.example/")}),
+    ):
+        with pytest.raises(ValueError):
+            validate_pin_cakes_catalog_validation_configuration(unsafe)
