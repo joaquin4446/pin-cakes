@@ -1,0 +1,43 @@
+{
+  "source": "PIN CAKES — PRESENTACIONES APROBADAS DE TORTAS V1",
+  "version": 1,
+  "status": "approved_private_definition",
+  "publication_authorized": false,
+  "sales_authorized": false,
+  "portion_counts_are_estimates": true,
+  "portion_notice": "Porciones estimadas; no constituyen garantía.",
+  "round_product_ids": [
+    "product-imperial", "product-tres-leches", "product-quesitorta", "product-torta-de-parchita",
+    "product-vainilla", "product-chocolate", "product-marmoleada", "product-red-velvet",
+    "product-torta-de-pina", "product-torta-de-limon"
+  ],
+  "round_sizes": [
+    {"diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+    {"diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+    {"diameter_cm": 20, "portions_min": 18, "portions_max": 20},
+    {"diameter_cm": 24, "portions_min": 25, "portions_max": 30},
+    {"diameter_cm": 26, "portions_min": 30, "portions_max": 35},
+    {"diameter_cm": 30, "portions_min": 40, "portions_max": 45}
+  ],
+  "special_product_id": "product-brazo-gitano",
+  "special_presentations": [
+    {"name": "Pequeño", "portions_min": 6, "portions_max": 8},
+    {"name": "Mediano", "portions_min": 8, "portions_max": 10},
+    {"name": "Grande", "portions_min": 12, "portions_max": 15}
+  ],
+  "special_dimensions_status": "pending",
+  "option_groups": {
+    "product-vainilla": [
+      {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+      {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate oscuro", "Buttercream", "Arequipe", "Merengue suizo"]}
+    ],
+    "product-chocolate": [
+      {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+      {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate oscuro", "Buttercream", "Arequipe", "Merengue suizo"]}
+    ],
+    "product-marmoleada": [
+      {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+      {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate oscuro", "Buttercream", "Arequipe", "Merengue suizo"]}
+    ]
+  }
+}

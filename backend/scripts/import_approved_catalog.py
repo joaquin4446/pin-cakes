@@ -16,6 +16,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from app.core.config import Settings, validate_pin_cakes_catalog_import_configuration
 
 MANIFEST_PATH = Path(__file__).resolve().parents[2] / "specs" / "PIN_CAKES_CATALOG_V1.json"
+PRESENTATIONS_PATH = Path(__file__).resolve().parents[2] / "specs" / "PIN_CAKES_CAKE_PRESENTATIONS_V1.json"
 COLLECTIONS = ("catalog_category_drafts", "catalog_subcategory_drafts", "catalog_product_drafts")
 
 
@@ -29,18 +30,108 @@ def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
     return manifest
 
 
-def expected_records(manifest: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def load_presentations(path: Path = PRESENTATIONS_PATH) -> dict[str, Any]:
+    """Load the separately versioned private cake presentation definition."""
+    with path.open(encoding="utf-8-sig") as source:
+        return json.load(source)
+
+
+def validate_presentations(manifest: dict[str, Any], definition: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Expand only explicitly authorized products and reject ambiguous definitions."""
+    if (definition.get("version") != 1 or definition.get("publication_authorized") is not False
+            or definition.get("sales_authorized") is not False
+            or definition.get("portion_counts_are_estimates") is not True
+            or definition.get("special_dimensions_status") != "pending"):
+        raise CatalogImportConflict("private presentation definition has invalid authorization or status")
+
+    products = {
+        product["id"]: product
+        for category in manifest["categories"]
+        for product in [*category.get("products", []), *(
+            item for subcategory in category.get("subcategories", []) for item in subcategory.get("products", [])
+        )]
+    }
+    round_ids = definition.get("round_product_ids")
+    sizes = definition.get("round_sizes")
+    special_id = definition.get("special_product_id")
+    special_items = definition.get("special_presentations")
+    approved_round_ids = {
+        "product-imperial", "product-tres-leches", "product-quesitorta", "product-torta-de-parchita",
+        "product-vainilla", "product-chocolate", "product-marmoleada", "product-red-velvet",
+        "product-torta-de-pina", "product-torta-de-limon",
+    }
+    if (not isinstance(round_ids, list) or len(round_ids) != 10 or len(set(round_ids)) != 10
+            or set(round_ids) != approved_round_ids
+            or not isinstance(sizes, list) or not isinstance(special_items, list)
+            or special_id != "product-brazo-gitano" or special_id not in products
+            or set(round_ids) & {special_id} or any(source_id not in products for source_id in round_ids)):
+        raise CatalogImportConflict("private presentation product scope is invalid")
+
+    def portions(item: dict[str, Any]) -> bool:
+        low, high = item.get("portions_min"), item.get("portions_max")
+        return (isinstance(low, int) and not isinstance(low, bool) and isinstance(high, int)
+                and not isinstance(high, bool) and low > 0 and high >= low)
+
+    expected_round_ranges = [(15, 10, 14), (18, 15, 18), (20, 18, 20), (24, 25, 30), (26, 30, 35), (30, 40, 45)]
+    if ([(item.get("diameter_cm"), item.get("portions_min"), item.get("portions_max")) for item in sizes]
+            != expected_round_ranges or not all(portions(item) for item in sizes)):
+        raise CatalogImportConflict("round presentation sizes or portions are invalid")
+    if ([(item.get("name"), item.get("portions_min"), item.get("portions_max")) for item in special_items]
+            != [("Pequeño", 6, 8), ("Mediano", 8, 10), ("Grande", 12, 15)]
+            or not all(portions(item) for item in special_items)):
+        raise CatalogImportConflict("special presentation sizes or portions are invalid")
+
+    presentations = {
+        source_id: [{"type": "round", **size} for size in sizes]
+        for source_id in round_ids
+    }
+    presentations[special_id] = [{"type": "special", **item} for item in special_items]
+    groups = definition.get("option_groups")
+    expected_group_ids = {"product-vainilla", "product-chocolate", "product-marmoleada"}
+    if not isinstance(groups, dict) or set(groups) != expected_group_ids:
+        raise CatalogImportConflict("private option-group scope is invalid")
+    expected_options = [
+        {"name": "Rellenos", "options": ["Sin relleno", "Chocolate", "Arequipe", "Cookies and Cream"]},
+        {"name": "Coberturas", "options": ["Chantilly", "Ganache de chocolate blanco", "Ganache de chocolate oscuro", "Buttercream", "Arequipe", "Merengue suizo"]},
+    ]
+    for source_id, option_groups in groups.items():
+        if (option_groups != expected_options
+                or len(option_groups) != 2 or [group.get("name") for group in option_groups] != ["Rellenos", "Coberturas"]
+                or not all(isinstance(group.get("options"), list) and all(isinstance(value, str) for value in group["options"])
+                           for group in option_groups)):
+            raise CatalogImportConflict(f"private option groups are invalid for {source_id}")
+    return presentations
+
+
+def expected_records(manifest: dict[str, Any], presentation_definition: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
     categories: list[dict[str, Any]] = []
     subcategories: list[dict[str, Any]] = []
     products: list[dict[str, Any]] = []
+    definition = presentation_definition or load_presentations()
+    presentations = validate_presentations(manifest, definition)
+
+    def product_record(product: dict[str, Any], **relations: Any) -> dict[str, Any]:
+        effective = {
+            **product,
+            "option_groups": definition.get("option_groups", {}).get(
+                product["id"], product.get("option_groups", [])
+            ),
+        }
+        record = _record(effective, **relations)
+        if product["id"] in presentations:
+            record["presentations"] = presentations[product["id"]]
+        return record
+
     for category in manifest["categories"]:
         categories.append(_record(category, category_draft_id=None))
         for product in category.get("products", []):
-            products.append(_record(product, category_source_id=category["id"], subcategory_source_id=None))
+            products.append(product_record(product, category_source_id=category["id"], subcategory_source_id=None))
         for subcategory in category.get("subcategories", []):
             subcategories.append(_record(subcategory, category_source_id=category["id"]))
             for product in subcategory.get("products", []):
-                products.append(_record(product, category_source_id=category["id"], subcategory_source_id=subcategory["id"]))
+                products.append(product_record(
+                    product, category_source_id=category["id"], subcategory_source_id=subcategory["id"]
+                ))
     return {"categories": categories, "subcategories": subcategories, "products": products}
 
 
@@ -65,9 +156,19 @@ def _same_expected(current: dict[str, Any], expected: dict[str, Any]) -> bool:
     return all(current.get(key) == value for key, value in expected.items())
 
 
-async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool = False) -> dict[str, int]:
+async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool = False, presentation_definition: dict[str, Any] | None = None) -> dict[str, int]:
     """Preflight all source records, then create only owned records without overwriting."""
-    records = expected_records(manifest)
+    presentation_definition = presentation_definition or load_presentations()
+    validate_presentations(manifest, presentation_definition)
+    records = expected_records(manifest, presentation_definition)
+    legacy_option_groups = {
+        product["id"]: product.get("option_groups", [])
+        for category in manifest["categories"]
+        for product in [*category.get("products", []), *(
+            item for subcategory in category.get("subcategories", []) for item in subcategory.get("products", [])
+        )]
+        if product.get("option_groups")
+    }
     category_collection = database["catalog_category_drafts"]
     subcategory_collection = database["catalog_subcategory_drafts"]
     product_collection = database["catalog_product_drafts"]
@@ -102,6 +203,7 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
         for kind in records
     }
     summaries["categories"]["normalized_name_repair_planned"] = 0
+    approved_product_updates: dict[str, dict[str, Any]] = {}
     category_name_keys: dict[str, str] = {}
     category_documents = collection_documents["categories"]
     category_ids_by_normalized_name: dict[str, list[Any]] = {}
@@ -180,7 +282,31 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
                     compare_expected.pop("normalized_name")
                     repair_normalized_name = True
                 if not _same_expected(current, compare_expected):
-                    raise CatalogImportConflict(f"source ID conflict: {record['source_id']}")
+                    compare_without_options = dict(compare_expected)
+                    compare_without_options.pop("option_groups", None)
+                    compare_without_private_additions = dict(compare_without_options)
+                    compare_without_private_additions.pop("presentations", None)
+                    allowed_updates: dict[str, Any] = {}
+                    if (
+                        kind == "products"
+                        and record["source_id"] in legacy_option_groups
+                        and current.get("option_groups") == legacy_option_groups[record["source_id"]]
+                        and current.get("option_groups") != expected["option_groups"]
+                    ):
+                        allowed_updates["option_groups"] = expected["option_groups"]
+                    if (
+                        kind == "products"
+                        and "presentations" in expected
+                        and "presentations" not in current
+                    ):
+                        allowed_updates["presentations"] = expected["presentations"]
+                    if (not allowed_updates
+                            or not _same_expected(current, compare_without_private_additions)
+                            or any(key not in {"option_groups", "presentations"} and current.get(key) != value
+                                   for key, value in expected.items()
+                                   if key in compare_without_private_additions)):
+                        raise CatalogImportConflict(f"source ID conflict: {record['source_id']}")
+                    approved_product_updates[record["source_id"]] = allowed_updates
                 if repair_normalized_name:
                     summaries[kind]["normalized_name_repair_planned"] += 1
                 summaries[kind]["existing"] += 1
@@ -190,6 +316,20 @@ async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool
             planned[kind].append((record, expected, current is None, repair_normalized_name))
 
     if apply:
+        for source_id, updates in approved_product_updates.items():
+            query: dict[str, Any] = {"source_id": source_id}
+            if "option_groups" in updates:
+                query["option_groups"] = legacy_option_groups[source_id]
+            if "presentations" in updates:
+                query["presentations"] = {"$exists": False}
+            updated = await product_collection.update_one(
+                query,
+                {"$set": {**updates, "updated_at": datetime.now(UTC)}},
+            )
+            if updated.matched_count != 1:
+                raise CatalogImportConflict(
+                    f"owned product changed before approved option-group update: {source_id}"
+                )
         planned_category_ids = {
             source_to_id[record["source_id"]]
             for record, _expected, _needs_insert, repair in planned["categories"]
@@ -318,7 +458,7 @@ async def run(*, apply: bool) -> None:
         serverSelectionTimeoutMS=settings.mongodb_timeout_ms,
     )
     try:
-        result = await import_catalog(client[settings.resolved_mongodb_database], load_manifest(), apply=apply)
+        result = await import_catalog(client[settings.resolved_mongodb_database], load_manifest(), apply=apply, presentation_definition=load_presentations())
         print(("Applied" if apply else "Dry run") + ": " + json.dumps(result, sort_keys=True))
     finally:
         await client.close()

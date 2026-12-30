@@ -1,5 +1,12 @@
 # Arquitectura propuesta
 
+## Presentaciones privadas de tortas — Etapa 8F.1 (implementada en rama)
+- La definición aprobada está aislada en `specs/PIN_CAKES_CAKE_PRESENTATIONS_V1.json`; el manifiesto base V1 de inventario no se edita. El importador aplica una lista exacta de 10 tortas redondas + Brazo gitano, con rangos de porciones estimados, al conjunto privado `catalog_product_drafts`.
+- Los grupos de rellenos/coberturas se actualizan únicamente en Vainilla, Chocolate y Marmoleada. El importador solo permite reemplazo si el valor previo coincide exactamente con los grupos originales declarados en el manifiesto; los campos privados discrepantes producen conflicto. No cambia Galletas New York ni otros productos.
+- La jerarquía ADMIN modela presentaciones por separado de `option_groups`, con porciones no garantizadas, estado privado/no publicado/no comercial y dimensiones del Brazo gitano pendientes. No se agregan a API pública, mutaciones manuales ni colecciones `products`/`categories`.
+- No hay precio, peso, altura, dimensiones físicas inferidas, variantes comerciales, pedidos reales ni activación de venta/publicación.
+- La escritura real en MongoDB y la inspección visual autenticada de la nueva sección ADMIN no se han verificado aún; las pruebas existentes usan dobles/contratos.
+
 ## Catálogo privado aprobado — Etapa 8C.3
 - `specs/PIN_CAKES_CATALOG_V1.json` es la fuente controlada para el inventario inicial aprobado (3 categorías, 2 subcategorías, 18 productos; cuatro productos configurables). El importador carga metadata declarada a `catalog_category_drafts`, `catalog_subcategory_drafts` y `catalog_product_drafts`.
 - Importación dry-run por defecto; escritura solo con `--apply` y tras validar `environment=test`, pedidos TEST apagados, URI Mongo loopback plana y base exacta `pin_cakes_catalog_8c3_test`. Preflight evita escritura cuando detecta un conflicto preexistente; la secuencia no es transaccional y una falla de infraestructura durante apply puede dejar estado parcial, reanudable con repetición idempotente.

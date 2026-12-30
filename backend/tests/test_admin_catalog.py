@@ -429,7 +429,8 @@ def test_private_hierarchy_endpoint_is_allowlisted_and_admin_gated() -> None:
     product = {
         "_id": ObjectId(), "name": "Vainilla", "description": "", "category_draft_id": None,
         "subcategory_draft_id": subcategory["_id"], "option_groups": [{"name": "Rellenos", "options": ["Sin relleno"]}],
-        "aliases": [], "status": "draft", "internal_note": "must not leak",
+        "aliases": [], "presentations": [{"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14}],
+        "status": "draft", "internal_note": "must not leak",
     }
     database = Database()
     database["catalog_category_drafts"].documents.append(category)
@@ -441,6 +442,10 @@ def test_private_hierarchy_endpoint_is_allowlisted_and_admin_gated() -> None:
     assert response.status_code == 200
     tree = response.json()
     assert tree[0]["subcategories"][0]["products"][0]["option_groups"][0]["name"] == "Rellenos"
+    product_view = tree[0]["subcategories"][0]["products"][0]
+    assert product_view["presentations"][0]["diameter_cm"] == 15
+    assert product_view["portion_counts_are_estimates"] is True
+    assert product_view["portion_notice"] == "Porciones estimadas; no constituyen garantía."
     assert tree[0]["subcategories"][0]["products"][0]["editorial_description_draft"] is None
     assert "internal_note" not in response.text
     assert forbidden.status_code == 403

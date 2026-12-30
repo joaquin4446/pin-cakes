@@ -39,6 +39,14 @@ Estos contratos describen intención; no son modelos ejecutables ni migraciones.
 
 User y CustomerProfile cuentan con las implementaciones descritas arriba. Los contratos de Product/Category fuera de la subsección implementada siguen sirviendo de referencia futura; evitar confundirlos con datos comerciales aprobados. No usar float para dinero.
 
+## Definición privada de presentaciones de tortas (Etapa 8F.1 — implementada en rama)
+- `specs/PIN_CAKES_CAKE_PRESENTATIONS_V1.json` es una definición separada y versionada; no modifica `PIN_CAKES_CATALOG_V1.json`. Declara diez IDs de tortas redondas y `product-brazo-gitano`, con seis diámetros y rangos estimados o tres tamaños especiales y rangos estimados. Las dimensiones físicas del Brazo gitano siguen pendientes.
+- `presentations[]` vive solamente en `catalog_product_drafts` para los once IDs aprobados y se expone mediante la jerarquía privada ADMIN. No es `option_groups`, no se expone por catálogo público y no se acepta en mutaciones manuales.
+- Los conteos son estimados, no garantizados. La definición indica `publication_authorized=false` y `sales_authorized=false`; no incorpora precio, peso, altura, tamaño físico pendiente, variante comercial, pedido real ni mecanismos de venta.
+- Solo Vainilla, Chocolate y Marmoleada reciben los grupos de relleno/cobertura definidos. Galletas New York y cualquier otro producto conservan sus opciones existentes. La actualización de los tres grupos privados se permite solo cuando el valor anterior coincide exactamente con el manifiesto V1 y el resto del documento no tiene conflictos.
+- El importador mantiene preflight, idempotencia y colecciones privadas. Añade presentaciones únicamente si faltan en un registro previamente importado; valores discrepantes existentes causan conflicto y no se sobrescriben.
+- La suite de importación usa dobles de Mongo; todavía no se ha validado esta definición mediante persistencia en MongoDB real ni mediante una sesión ADMIN autenticada en la UI.
+
 ## Order (implementación sintética 7C.1 exclusivamente test; evolución comercial pendiente)
 - El alcance actual, contrato, gates P0/P1/P2 y exclusiones están en [`ORDER_SPEC.md`](ORDER_SPEC.md) y [`ORDER_MVP_DECISIONS.md`](ORDER_MVP_DECISIONS.md). El schema ejecutable vive en `backend/app/schemas/orders.py`; la persistencia en `backend/app/repositories/orders.py`. La colección `orders` e índices se crean perezosamente al primer POST autorizado en test; no hay migración ni apertura a producción.
 - **Documento 7C.1:** `_id`, `customer_id`, `status: RECEIVED`, `items[]` rehidratados desde fixture autorizado, `special_instructions`, `created_at`, `updated_at`, `version: 1`, `status_history` inicial, huella canónica del body y digest SHA-256 de clave idempotente. Owner de sesión; estado/fechas/evento por servidor. Sin mutaciones ni transiciones.

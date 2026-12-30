@@ -190,12 +190,14 @@ test("consulta, crea y edita categorías preliminares con contrato privado y CSR
   assert.deepEqual(JSON.parse(calls[2].options.body), { name: "Pasteles especiales" });
 });
 
-test("obtiene y valida jerarquía privada con opciones allowlisted", async () => {
+test("obtiene y valida jerarquía privada con opciones y presentaciones allowlisted", async () => {
   const payload = [{
     id: "cat", name: "Tortas", status: "draft", products: [],
     subcategories: [{ id: "sub", name: "Tradicionales", status: "draft", products: [{
       id: "prod", name: "Vainilla", description: "", source_id: "product-vainilla", editorial_description_draft: null, aliases: [], status: "draft",
       option_groups: [{ name: "Rellenos", options: ["Sin relleno"] }],
+      presentations: [{ type: "round", diameter_cm: 15, portions_min: 10, portions_max: 14 }],
+      portion_counts_are_estimates: true, portion_notice: "Porciones estimadas; no constituyen garantía.", special_dimensions_status: null,
     }] }],
   }];
   let call;
@@ -211,6 +213,17 @@ test("obtiene y valida jerarquía privada con opciones allowlisted", async () =>
   await withMockedFetch(async () => Response.json([{ ...payload[0], status: "published" }]), async () => {
     await assert.rejects(getAdminDraftHierarchy(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
   });
+  for (const invalidPresentation of [
+    { type: "round", diameter_cm: 15, portions_min: 10, portions_max: 9 },
+    { type: "round", diameter_cm: 15, portions_min: 10, portions_max: 14, name: "Inesperado" },
+    { type: "unknown", name: "Grande", portions_min: 1, portions_max: 2 },
+  ]) {
+    const invalidPayload = structuredClone(payload);
+    invalidPayload[0].subcategories[0].products[0].presentations = [invalidPresentation];
+    await withMockedFetch(async () => Response.json(invalidPayload), async () => {
+      await assert.rejects(getAdminDraftHierarchy(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
+    });
+  }
 });
 
 test("guarda descripción editorial solo mediante PATCH privado y valida el resultado", async () => {

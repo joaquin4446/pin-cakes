@@ -680,6 +680,16 @@ export default function AdminCatalogDashboard() {
                 {selectedEditorialProduct.aliases?.length > 0 && <p className="mt-2 text-sm"><strong>Alias aprobado (solo lectura):</strong> {selectedEditorialProduct.aliases.join(", ")}</p>}
                 {selectedEditorialProduct.description && <p className="mt-3 rounded-xl bg-brand-cream/50 p-3 text-sm"><strong>Descripción original aprobada (solo lectura):</strong> {selectedEditorialProduct.description}</p>}
                 {(selectedEditorialProduct.option_groups || []).map((group) => <p className="mt-2 text-sm" key={group.name}><strong>{group.name} aprobados (solo lectura):</strong> {group.options.join(", ")}</p>)}
+                {selectedEditorialProduct.presentations?.length > 0 && <section className="mt-4 rounded-2xl border border-brand-ink/15 bg-brand-cream/30 p-4" aria-label="Presentaciones aprobadas, estimadas y privadas">
+                  <h3 className="font-semibold">Presentaciones aprobadas · Definición privada · No publicada · No comercial</h3>
+                  <p className="mt-1 text-sm">{selectedEditorialProduct.portion_notice || "Porciones estimadas; no constituyen garantía."}</p>
+                  <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                    {selectedEditorialProduct.presentations.map((presentation) => <li key={`${presentation.type}-${presentation.diameter_cm ?? presentation.name}`}>
+                      {presentation.type === "round" ? `Diámetro ${presentation.diameter_cm} cm` : presentation.name}: {presentation.portions_min}–{presentation.portions_max} porciones estimadas
+                    </li>)}
+                  </ul>
+                  {selectedEditorialProduct.special_dimensions_status === "pending" && <p className="mt-2 text-sm font-semibold">Dimensiones físicas del Brazo gitano pendientes.</p>}
+                </section>}
                 <label className="mt-4 grid gap-1 text-sm font-semibold">Descripción preliminar · No publicada · No aprobada
                   <textarea className="min-h-36 rounded-xl border border-brand-ink/20 bg-white px-3 py-2 font-normal" maxLength={1000} value={editorialForm} onChange={(event) => setEditorialForm(event.target.value)} disabled={editorialBusy} />
                 </label>

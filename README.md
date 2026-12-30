@@ -21,6 +21,8 @@ Etapa 8C.3 estructura el inventario inicial aprobado como categorías, subcatego
 
 Etapa 8E.1 añade foto primaria privada para productos aprobados mediante GridFS; 8E.2 separa selección local de guardado explícito y exige el draft aprobado real. La suite automatizada de 8E.2 pasó (backend 193, frontend 87, Ruff, pip check, lint y build), pero su primer pase manual no completó autenticación. La verificación separada 8E.2.1 completó después el flujo E2E autenticado en navegador —guardar, reemplazar, recuperar tras recarga y borrar— con ADMIN sintético, Mongo local y pedidos TEST deshabilitados. La evidencia y la limpieza selectiva se detallan en [`backend/README.md`](backend/README.md) y [`memory-bank/PROGRESS.md`](memory-bank/PROGRESS.md); esta verificación no es una suite automatizada ni integra su rama a `main`.
 
+Etapa 8F.1 define presentaciones privadas versionadas para diez tortas redondas y Brazo gitano, con rangos de porciones explícitamente estimados; las dimensiones físicas de Brazo gitano siguen pendientes. El modelo y el importador las almacenan únicamente en borradores privados, la jerarquía ADMIN las expone en lectura y el dashboard las presenta separadas de rellenos/coberturas. Estos últimos solo se asignan a Vainilla, Chocolate y Marmoleada. No hay publicación ni venta autorizada, ni precios, variantes comerciales o pedidos reales. La definición está automatizada y cubierta por pruebas con dobles; **la persistencia de 8F.1 en MongoDB real y la verificación visual autenticada de la nueva sección aún están pendientes**. El manifiesto V1 original permanece intacto; véase [`memory-bank/PROGRESS.md`](memory-bank/PROGRESS.md).
+
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito

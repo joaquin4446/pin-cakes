@@ -14,11 +14,29 @@ from app.core.config import (
     validate_pin_cakes_catalog_import_configuration,
     validate_pin_cakes_catalog_validation_configuration,
 )
-from scripts.import_approved_catalog import CatalogImportConflict, import_catalog
+from scripts.import_approved_catalog import (
+    CatalogImportConflict,
+    import_catalog,
+    validate_presentations,
+)
 from scripts.manage_catalog_validation_admin import build_admin_user, validate_owned_user
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / "specs" / "PIN_CAKES_CATALOG_V1.json"
+PRESENTATIONS_PATH = ROOT / "specs" / "PIN_CAKES_CAKE_PRESENTATIONS_V1.json"
+
+
+def matches_query(document: dict[str, Any], query: dict[str, Any]) -> bool:
+    for key, expected in query.items():
+        if isinstance(expected, dict) and "$exists" in expected:
+            if (key in document) != expected["$exists"]:
+                return False
+        elif expected is None:
+            if document.get(key) is not None:
+                return False
+        elif document.get(key) != expected:
+            return False
+    return True
 
 
 class FakeCollection:
@@ -35,10 +53,7 @@ class FakeCollection:
             (
                 doc.copy()
                 for doc in self.documents
-                if all(
-                    (doc.get(key) is None if value is None else doc.get(key) == value)
-                    for key, value in query.items()
-                )
+                if matches_query(doc, query)
             ),
             None,
         )
@@ -47,7 +62,7 @@ class FakeCollection:
         docs = [
             doc.copy()
             for doc in self.documents
-            if all(doc.get(key) == value for key, value in query.items())
+            if matches_query(doc, query)
         ]
         class FakeCursor:
             async def to_list(self, length: int | None = None) -> list[dict[str, Any]]:
@@ -60,10 +75,7 @@ class FakeCollection:
             (
                 doc
                 for doc in self.documents
-                if all(
-                    (doc.get(key) is None if value is None else doc.get(key) == value)
-                    for key, value in query.items()
-                )
+                if matches_query(doc, query)
             ),
             None,
         )
@@ -90,6 +102,10 @@ class FakeDatabase:
 
 def manifest() -> dict[str, Any]:
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+
+
+def presentation_definition() -> dict[str, Any]:
+    return json.loads(PRESENTATIONS_PATH.read_text(encoding="utf-8"))
 
 
 def test_manifest_matches_exact_approved_inventory_and_option_scope() -> None:
@@ -136,6 +152,16 @@ def test_import_is_read_only_by_default_then_idempotent_and_private() -> None:
     assert vanilla["subcategory_draft_id"] is not None
     assert vanilla["category_draft_id"] is None
     assert vanilla["option_groups"][0]["name"] == "Rellenos"
+    assert len(vanilla["presentations"]) == 6
+    assert vanilla["presentations"][0] == {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14}
+    brazo = next(item for item in product_docs if item["source_id"] == "product-brazo-gitano")
+    assert brazo["presentations"] == [
+        {"type": "special", "name": "Pequeño", "portions_min": 6, "portions_max": 8},
+        {"type": "special", "name": "Mediano", "portions_min": 8, "portions_max": 10},
+        {"type": "special", "name": "Grande", "portions_min": 12, "portions_max": 15},
+    ]
+    assert "presentations" not in next(item for item in product_docs if item["source_id"] == "product-galletas-new-york")
+    assert next(item for item in product_docs if item["source_id"] == "product-galletas-new-york")["option_groups"][0]["options"] == ["Pistacho", "Chocolate blanco", "Chocolate negro"]
     vanilla["editorial_description_draft"] = "Texto editorial de prueba"
     categories = database["catalog_category_drafts"].documents
     assert {item["normalized_name"] for item in categories} == {"tortas", "postres", "gelatinas"}
@@ -175,6 +201,55 @@ def test_reimport_preserves_editorial_description_without_owning_it() -> None:
     assert result["products_inserted"] == 0
     assert vanilla == before
     assert vanilla["editorial_description_draft"] == "Texto preliminar privado"
+
+
+def test_presentation_definition_is_exact_and_private() -> None:
+    source = manifest()
+    original = json.loads(json.dumps(source))
+    definition = presentation_definition()
+    expanded = validate_presentations(source, definition)
+    assert len(expanded) == 11
+    assert len([item for item in expanded if len(expanded[item]) == 6]) == 10
+    assert source == original
+    assert definition["publication_authorized"] is False
+    assert definition["sales_authorized"] is False
+    for invalid in (
+        {**definition, "publication_authorized": True},
+        {**definition, "round_product_ids": [*definition["round_product_ids"], "product-quesillo"]},
+        {**definition, "special_dimensions_status": "defined"},
+    ):
+        with pytest.raises(CatalogImportConflict):
+            validate_presentations(source, invalid)
+
+
+def test_existing_private_catalog_migrates_only_approved_additions() -> None:
+    database = FakeDatabase()
+    asyncio.run(import_catalog(database, manifest(), apply=True))
+    products = database["catalog_product_drafts"].documents
+    for product in products:
+        product.pop("presentations", None)
+    vanilla = next(item for item in products if item["source_id"] == "product-vainilla")
+    vanilla["option_groups"] = next(
+        item for category in manifest()["categories"]
+        for item in [*category.get("products", []), *(p for sub in category.get("subcategories", []) for p in sub.get("products", []))]
+        if item["id"] == "product-vainilla"
+    )["option_groups"]
+    old_vanilla = json.loads(json.dumps(vanilla["option_groups"]))
+    result = asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert result["products_inserted"] == 0
+    assert len(vanilla["presentations"]) == 6
+    assert vanilla["option_groups"] != old_vanilla
+    assert len(next(item for item in products if item["source_id"] == "product-galletas-new-york")["option_groups"]) == 1
+
+
+def test_import_refuses_overwriting_unrelated_private_product_change() -> None:
+    database = FakeDatabase()
+    asyncio.run(import_catalog(database, manifest(), apply=True))
+    vanilla = next(item for item in database["catalog_product_drafts"].documents if item["source_id"] == "product-vainilla")
+    vanilla["presentations"] = [{"type": "round", "diameter_cm": 99, "portions_min": 1, "portions_max": 1}]
+    with pytest.raises(CatalogImportConflict, match="source ID conflict"):
+        asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert vanilla["presentations"][0]["diameter_cm"] == 99
 
 
 def test_reimport_after_normalized_name_repair_is_idempotent() -> None:

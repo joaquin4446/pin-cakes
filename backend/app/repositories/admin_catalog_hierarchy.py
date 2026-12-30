@@ -38,6 +38,10 @@ async def get_private_catalog_hierarchy(database: AsyncDatabase) -> list[dict[st
             "editorial_description_draft": item.get("editorial_description_draft"),
             "aliases": item.get("aliases", []),
             "option_groups": item.get("option_groups", []),
+            "presentations": item.get("presentations", []),
+            "portion_counts_are_estimates": bool(item.get("presentations")),
+            "portion_notice": "Porciones estimadas; no constituyen garantía." if item.get("presentations") else None,
+            "special_dimensions_status": "pending" if item.get("source_id") == "product-brazo-gitano" else None,
             "status": "draft",
         }
 

@@ -26,6 +26,15 @@
 
 # Progreso
 
+### Presentaciones privadas de tortas — Etapa 8F.1 (implementación validada; publicación en rama)
+- Se creó `specs/PIN_CAKES_CAKE_PRESENTATIONS_V1.json`, definición separada y versionada del manifiesto original: diez tortas redondas con seis diámetros/rangos de porciones estimadas y Brazo gitano con tres tamaños/rangos estimados. No se asignan diámetros ni longitudes físicas al brazo gitano; sus dimensiones están pendientes.
+- Implementado el modelo Pydantic de presentaciones opcionales con defaults compatibles con documentos anteriores; el importador privado valida alcance/valores exactos y escribe solo en `catalog_*_drafts`, y la jerarquía ADMIN entrega presentaciones mediante allowlist. La UI del dashboard ADMIN las muestra como privadas, no publicadas y no comerciales, separadas de grupos de opciones.
+- Solo Vainilla, Chocolate y Marmoleada reciben los rellenos/coberturas aprobados. Postres, Gelatinas, Galletas New York y otros productos no reciben tamaños ni opciones añadidas. No se agregaron precios ni otros datos comerciales. El importador conserva campos extra no gestionados (incluidos texto editorial/fotografías) y aplica únicamente la migración acotada prevista a presentaciones ausentes y grupos legados exactos.
+- Contrato: `publication_authorized=false`, `sales_authorized=false`, `portion_counts_are_estimates=true`; no se implementan publicación, precios, pesos, alturas, medidas físicas del brazo, variantes comerciales, venta o pedidos reales. `PIN_CAKES_CATALOG_V1.json` permanece sin cambios y conserva los 18 productos.
+- Validación automatizada observada: backend `pytest -q` 196 passed; Ruff limpio; frontend `npm test` 87 passed, lint y build correctos; definición JSON parseable, `git diff --check` limpio y sin diagnósticos editoriales en los módulos revisados.
+- Alcance de persistencia: el código del importador y el contrato de escritura a colecciones privadas están implementados; los tests de importador usan dobles de Mongo. **No se ejecutó una importación nueva ni se verificó persistencia 8F.1 en MongoDB real.** Tampoco se hizo una verificación manual autenticada de la nueva visualización ADMIN. Ambas quedan pendientes y no se atribuyen a las pruebas automatizadas.
+- El commit funcional pertenece exclusivamente a `feature/private-cake-presentations-8f1`; no integrar 8F.1 a `main` en este cierre.
+
 ### Etapa 8E.2 — guardado explícito de foto y draft obligatorio
 - Rama `feature/private-photo-validation-8e2`, basada en el commit `a1baa16662b38e4e7d62df4c56ac9cc49b4881a7` sincronizado en la rama base al iniciar esta etapa.
 - Frontend: seleccionar JPEG/PNG/WebP solo presenta un Blob URL local; «Guardar fotografía» es el único disparador de upload. Cancelar/reemplazar libera la URL temporal. PUT fallido conserva selección y foto guardada previa; el control de borrado se bloquea durante selección/carga.
