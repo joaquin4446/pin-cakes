@@ -37,6 +37,14 @@ Se añade en `/admin/catalogo` la pestaña «Vista previa privada», protegida p
 
 Validación frontend observada en `feature/private-official-catalog-preview-8g2`: `npm test` 92/92, `npm run lint` y build de producción Next.js completados. La revisión de navegador fue anónima: confirmó que el guard mantiene oculto el contenido y que la verificación de sesión falla con la API no disponible; por ello no acredita la vista autenticada ni la carga real de la jerarquía/fotos. No se completó una auditoría responsive válida a 375/390/768/1280 px ni la matriz integral de teclado/lector de pantalla. Los tres manifiestos protegidos permanecen sin cambios; no se modificaron backend, Mongo ni el catálogo público. Esta rama permanece separada de `main`.
 
+### Verificación autenticada de vista previa — Etapa 8G.2.1
+
+Validación local observada en `feature/private-official-catalog-preview-validation-8g2`: el login normal de un ADMIN sintético respondió 200 y, ya autenticado, `GET /api/admin/catalog/draft-hierarchy` respondió 200. El navegador mostró 18 de 18 productos aprobados con categorías y controles de filtro/búsqueda; las 18 lecturas de foto devolvieron 404 y la interfaz mostró «Fotografía pendiente», sin cargar imágenes ficticias. Se inspeccionó un detalle de presentaciones y se comprobó búsqueda por categoría/nombre y el estado sin resultados. A 375, 390, 768 y 1280 CSS px, la vista previa conservó las 18 tarjetas y no presentó overflow horizontal. La superficie continúa indicando «No publicado · Sin precios, disponibilidad ni pedidos».
+
+El logout devolvió al inicio, y la cuenta ADMIN de esta segunda corrida se eliminó selectivamente (1 usuario, 0 sesiones restantes); la verificación posterior encontró cero registros del run ID. En `pin_cakes_catalog_8c3_test` permanecen 3 categorías privadas, 2 subcategorías, 18 productos privados con presentaciones y 18 `source_id` únicos; `categories` y `products` públicos continúan en 0. Pedidos TEST permanecieron deshabilitados; no se importó ni escribió catálogo. FastAPI/Next se detuvieron; Mongo local preexistente sigue activo. La primera cuenta temporal de la sesión también fue limpiada antes de reanudar; no se conservaron contraseñas ni cookies.
+
+Alcance: se observaron anchos, overflow, tarjetas, placeholders, filtros, un detalle y estado sin resultados. No se probó foto presente ni jerarquía faltante/corrupta, ni se completó una auditoría formal de teclado/lector de pantalla o contraste. Esta evidencia no amplía el alcance comercial ni autoriza publicación o pedidos.
+
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
