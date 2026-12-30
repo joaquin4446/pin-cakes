@@ -47,3 +47,17 @@ test("cancelar restaura el persistido y selección conserva guards de requests y
   assert.match(source, /if \(editorialBusy \|\| product\.integrityAmbiguous\) return false/);
   assert.match(source, /Siguiente producto pendiente:/);
 });
+
+test("foto privada solo previsualiza al seleccionar y requiere guardar explícito", () => {
+  const panel = source.slice(source.indexOf("function AdminPrimaryPhotoPanel"), source.indexOf("export default function AdminCatalogDashboard"));
+  const chooseHandler = panel.slice(panel.indexOf("async function choosePhoto"), panel.indexOf("async function saveSelection"));
+  assert.doesNotMatch(chooseHandler, /uploadAdminPrimaryPhoto\(/);
+  assert.match(chooseHandler, /URL\.createObjectURL\(file\)/);
+  assert.match(panel, /async function saveSelection\(/);
+  assert.match(panel, /onClick=\{saveSelection\}/);
+  assert.match(panel, /Guardar fotografía/);
+  assert.match(panel, /Cancelar/);
+  assert.match(panel, /URL\.revokeObjectURL\(selectionUrlRef\.current\)/);
+  assert.match(panel, /La foto guardada anteriormente se conserva/);
+  assert.match(panel, /disabled=\{busy \|\| Boolean\(selection\)\}/);
+});

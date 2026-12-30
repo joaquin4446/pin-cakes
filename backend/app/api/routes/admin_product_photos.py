@@ -17,6 +17,7 @@ from app.core.config import validate_admin_product_drafts_configuration
 from app.repositories.admin_product_drafts import is_approved_product_source
 from app.repositories.admin_product_photos import (
     MAX_PRIMARY_PHOTO_BYTES,
+    ApprovedProductNotFoundError,
     InvalidPrimaryPhotoError,
     delete_primary_photo,
     get_primary_photo,
@@ -115,6 +116,8 @@ async def put_photo(
         raise HTTPException(status_code=415, detail="Image media type does not match its content")
     try:
         photo = await save_primary_photo(database, source_id=source_id, payload=bytes(body))
+    except ApprovedProductNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Approved product not found") from exc
     except (PyMongoError, TimeoutError, OSError) as exc:
         raise _database_unavailable() from exc
     return _serialize_photo(photo)

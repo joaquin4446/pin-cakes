@@ -25,6 +25,10 @@ class InvalidPrimaryPhotoError(ValueError):
     """Photo payload is not an allowed, safely decoded image."""
 
 
+class ApprovedProductNotFoundError(LookupError):
+    """The approved product is allowlisted but absent from private drafts."""
+
+
 def normalize_primary_photo(payload: bytes) -> tuple[bytes, str, int, int]:
     if not payload or len(payload) > MAX_PRIMARY_PHOTO_BYTES:
         raise InvalidPrimaryPhotoError
@@ -114,6 +118,11 @@ async def save_primary_photo(
 ) -> dict[str, Any]:
     if source_id not in APPROVED_PRODUCT_SOURCE_IDS:
         raise LookupError
+    product = await database["catalog_product_drafts"].find_one(
+        {"source_id": source_id, "status": "draft"}, {"_id": 1}
+    )
+    if product is None:
+        raise ApprovedProductNotFoundError
     normalized, mime_type, width, height = normalize_primary_photo(payload)
     collection = database["admin_product_primary_photos"]
     await collection.create_index("source_id", unique=True, name="admin_product_primary_photo_source_unique")

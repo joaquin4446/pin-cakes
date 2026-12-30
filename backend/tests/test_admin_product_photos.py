@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from datetime import UTC, datetime
 from io import BytesIO
@@ -15,8 +16,10 @@ from app.core.config import Settings
 from app.main import create_app
 from app.repositories.admin_product_photos import (
     MAX_PRIMARY_PHOTO_BYTES,
+    ApprovedProductNotFoundError,
     InvalidPrimaryPhotoError,
     normalize_primary_photo,
+    save_primary_photo,
 )
 
 
@@ -47,11 +50,25 @@ class PhotoCollection:
 class FakeDatabase:
     def __init__(self) -> None:
         self.photos = PhotoCollection()
+        self.products = ProductDraftCollection()
 
     def __getitem__(self, name: str) -> Any:
         if name == "admin_product_primary_photos":
             return self.photos
+        if name == "catalog_product_drafts":
+            return self.products
         raise KeyError(name)
+
+
+class ProductDraftCollection:
+    def __init__(self) -> None:
+        self.documents: dict[str, dict[str, Any]] = {}
+
+    async def find_one(self, query: dict[str, Any], *_args: Any, **_kwargs: Any) -> dict[str, Any] | None:
+        document = self.documents.get(query["source_id"])
+        if document and document.get("status") == query["status"]:
+            return {"_id": document["_id"]}
+        return None
 
 
 def _png() -> bytes:
@@ -108,6 +125,35 @@ def test_oversized_image_bytes_are_rejected() -> None:
         normalize_primary_photo(b"x" * (MAX_PRIMARY_PHOTO_BYTES + 1))
 
 
+def test_save_rejects_allowlisted_product_missing_from_drafts_before_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.repositories.admin_product_photos as repository
+
+    async def unexpected_write(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("GridFS must not be written for a missing draft")
+
+    monkeypatch.setattr(repository, "_put_gridfs_file", unexpected_write)
+    database = FakeDatabase()
+    with pytest.raises(ApprovedProductNotFoundError):
+        asyncio.run(save_primary_photo(database, source_id="product-vainilla", payload=_png()))
+    assert not database.photos.documents
+
+
+def test_save_accepts_allowlisted_product_with_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.repositories.admin_product_photos as repository
+
+    database = FakeDatabase()
+    database.products.documents["product-vainilla"] = {"_id": ObjectId(), "status": "draft"}
+    file_id = ObjectId()
+
+    async def fake_put(*_args: Any, **_kwargs: Any) -> ObjectId:
+        return file_id
+
+    monkeypatch.setattr(repository, "_put_gridfs_file", fake_put)
+    metadata = asyncio.run(save_primary_photo(database, source_id="product-vainilla", payload=_png()))
+    assert metadata["source_id"] == "product-vainilla"
+    assert database.photos.documents["product-vainilla"]["file_id"] == file_id
+
+
 def test_photo_upload_and_metadata_are_private(monkeypatch: pytest.MonkeyPatch) -> None:
     import app.api.routes.admin_product_photos as routes
 
@@ -160,6 +206,31 @@ def test_upload_checks_media_type_and_streamed_body_limit(monkeypatch: pytest.Mo
     assert client.put(path, content=b"no", headers={**_headers(csrf="valid"), "Content-Type": "application/octet-stream"}).status_code == 415
     too_large = b"x" * (MAX_PRIMARY_PHOTO_BYTES + 1)
     assert client.put(path, content=too_large, headers={**_headers(csrf="valid"), "Content-Type": "image/png"}).status_code == 413
+
+
+def test_upload_returns_not_found_when_approved_source_has_no_persisted_draft() -> None:
+    client, database = _client()
+    response = client.put(
+        "/api/admin/catalog/approved-products/product-vainilla/primary-photo",
+        content=_png(), headers={**_headers(csrf="valid"), "Content-Type": "image/png"},
+    )
+    assert response.status_code == 404
+    assert not database.photos.documents
+
+
+def test_put_preflight_allows_configured_frontend_origin() -> None:
+    client, _database = _client()
+    response = client.options(
+        "/api/admin/catalog/approved-products/product-vainilla/primary-photo",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "content-type,x-csrf-token",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "PUT" in response.headers["access-control-allow-methods"]
 
 
 def test_private_read_endpoint_uses_no_store_headers(monkeypatch: pytest.MonkeyPatch) -> None:

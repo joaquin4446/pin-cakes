@@ -19,9 +19,17 @@ function availabilityLabel(value) {
 
 function AdminPrimaryPhotoPanel({ sourceId, productName, userId, csrfToken }) {
   const [photo, setPhoto] = useState({ status: "loading", metadata: null, url: "", error: "" });
+  const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const requestRef = useRef(null);
+  const selectionUrlRef = useRef("");
+
+  function discardSelection() {
+    if (selectionUrlRef.current) URL.revokeObjectURL(selectionUrlRef.current);
+    selectionUrlRef.current = "";
+    setSelection(null);
+  }
 
   const load = useCallback(async (signal) => {
     const metadata = await getAdminPrimaryPhoto(sourceId, { signal });
@@ -49,24 +57,42 @@ function AdminPrimaryPhotoPanel({ sourceId, productName, userId, csrfToken }) {
     if (photo.url) URL.revokeObjectURL(photo.url);
   }, [photo.url]);
 
+  useEffect(() => () => {
+    if (selectionUrlRef.current) URL.revokeObjectURL(selectionUrlRef.current);
+  }, []);
+
   async function choosePhoto(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setBusy(true);
+    if (file.size < 1 || file.size > 5 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      discardSelection();
+      setMessage("Selecciona una imagen JPEG, PNG o WebP de hasta 5 MiB.");
+      return;
+    }
+    discardSelection();
+    const url = URL.createObjectURL(file);
+    selectionUrlRef.current = url;
+    setSelection({ file, url });
     setMessage("");
+  }
+
+  async function saveSelection() {
+    if (!selection || busy) return;
+    const selected = selection;
     const controller = new AbortController();
     requestRef.current?.abort();
     requestRef.current = controller;
+    setBusy(true);
+    setMessage("");
     try {
-      const metadata = await uploadAdminPrimaryPhoto(sourceId, file, csrfToken, { signal: controller.signal });
-      const blob = await getAdminPrimaryPhotoBlob(sourceId, { signal: controller.signal });
-      if (!controller.signal.aborted) {
-        setPhoto({ status: "success", metadata, url: URL.createObjectURL(blob), error: "" });
-        setMessage("Foto principal privada guardada.");
-      }
+      const metadata = await uploadAdminPrimaryPhoto(sourceId, selected.file, csrfToken, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setPhoto({ status: "success", metadata, url: URL.createObjectURL(selected.file), error: "" });
+      discardSelection();
+      setMessage("Foto principal privada guardada.");
     } catch (error) {
-      if (!controller.signal.aborted) setMessage(`${getAdminCatalogErrorMessage(error)} La foto anterior se conserva si la subida no se completó.`);
+      if (!controller.signal.aborted) setMessage(`${getAdminCatalogErrorMessage(error)} La foto guardada anteriormente se conserva si la subida no se completó.`);
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -74,12 +100,13 @@ function AdminPrimaryPhotoPanel({ sourceId, productName, userId, csrfToken }) {
   }
 
   async function removePhoto() {
-    if (!window.confirm(`¿Eliminar la foto principal privada de «${productName}»?`)) return;
+    if (busy || !window.confirm(`¿Eliminar la foto principal privada de «${productName}»?`)) return;
     setBusy(true);
     setMessage("");
     try {
       await deleteAdminPrimaryPhoto(sourceId, csrfToken);
       setPhoto({ status: "success", metadata: null, url: "", error: "" });
+      discardSelection();
       setMessage("Foto principal eliminada.");
     } catch (error) {
       setMessage(getAdminCatalogErrorMessage(error));
@@ -93,13 +120,15 @@ function AdminPrimaryPhotoPanel({ sourceId, productName, userId, csrfToken }) {
     <p className="mt-1 text-sm text-brand-ink/70">Solo administradores autenticados · JPEG, PNG o WebP · máximo 5 MiB. No se publica en el catálogo.</p>
     {photo.status === "loading" && <p className="mt-3 text-sm" role="status">Cargando foto privada…</p>}
     {photo.status === "error" && <p className="mt-3 text-sm text-rose-900" role="alert">{photo.error}</p>}
-    {photo.url && <figure className="mt-3"><Image alt={`Foto principal privada de ${productName}`} className="max-h-64 w-auto rounded-xl border border-brand-ink/10 object-contain" height={photo.metadata.height} src={photo.url} unoptimized width={photo.metadata.width} /><figcaption className="mt-1 text-xs text-brand-ink/70">{photo.metadata?.width} × {photo.metadata?.height} · {Math.ceil((photo.metadata?.byte_length || 0) / 1024)} KiB</figcaption></figure>}
+    {photo.url && <figure className="mt-3"><Image alt={`Foto principal privada guardada de ${productName}`} className="max-h-64 w-auto rounded-xl border border-brand-ink/10 object-contain" height={photo.metadata.height} src={photo.url} unoptimized width={photo.metadata.width} /><figcaption className="mt-1 text-xs text-brand-ink/70">Fotografía guardada · {photo.metadata?.width} × {photo.metadata?.height} · {Math.ceil((photo.metadata?.byte_length || 0) / 1024)} KiB</figcaption></figure>}
+    {selection && <figure className="mt-3 rounded-xl border-2 border-dashed border-brand-terracotta/60 bg-white p-3"><div className="relative h-64 w-full max-w-md"><Image alt={`Vista previa local nueva de ${productName}`} className="rounded-xl object-contain" fill sizes="(max-width: 768px) 100vw, 448px" src={selection.url} unoptimized /></div><figcaption className="mt-1 break-all text-xs text-brand-ink/70">Nueva selección · {selection.file.name} · {(selection.file.size / 1024).toFixed(1)} KiB</figcaption></figure>}
     {photo.status === "success" && !photo.metadata && <p className="mt-3 text-sm">Todavía no hay foto principal.</p>}
     <div className="mt-4 flex flex-wrap gap-2">
-      <label className="button-primary inline-flex min-h-10 cursor-pointer items-center px-4 text-sm">{busy ? "Procesando…" : photo.metadata ? "Reemplazar foto" : "Seleccionar foto"}
+      <label className="button-primary inline-flex min-h-10 cursor-pointer items-center px-4 text-sm">{selection ? "Elegir otra foto" : photo.metadata ? "Reemplazar foto" : "Seleccionar foto"}
         <input accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy || photo.status === "loading"} onChange={choosePhoto} type="file" />
       </label>
-      {photo.metadata && <button className="min-h-10 rounded-full border border-rose-900/30 px-4 text-sm font-semibold text-rose-900 disabled:opacity-50" disabled={busy} onClick={removePhoto} type="button">Eliminar foto</button>}
+      {selection && <><button className="min-h-10 rounded-full bg-brand-terracotta px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={busy} onClick={saveSelection} type="button">{busy ? "Guardando…" : "Guardar fotografía"}</button><button className="min-h-10 rounded-full border border-brand-ink/20 px-4 text-sm font-semibold disabled:opacity-50" disabled={busy} onClick={() => { discardSelection(); setMessage(""); }} type="button">Cancelar</button></>}
+      {photo.metadata && <button className="min-h-10 rounded-full border border-rose-900/30 px-4 text-sm font-semibold text-rose-900 disabled:opacity-50" disabled={busy || Boolean(selection)} onClick={removePhoto} type="button">Eliminar foto</button>}
     </div>
     {message && <p className="mt-2 text-sm" role={message.includes("guardada") || message.includes("eliminada") ? "status" : "alert"}>{message}</p>}
   </section>;

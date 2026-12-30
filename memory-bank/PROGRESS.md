@@ -26,6 +26,15 @@
 
 # Progreso
 
+### Etapa 8E.2 — guardado explícito de foto y draft obligatorio
+- Rama `feature/private-photo-validation-8e2`, basada en el commit `a1baa16662b38e4e7d62df4c56ac9cc49b4881a7` sincronizado en la rama base al iniciar esta etapa.
+- Frontend: seleccionar JPEG/PNG/WebP solo presenta un Blob URL local; «Guardar fotografía» es el único disparador de upload. Cancelar/reemplazar libera la URL temporal. PUT fallido conserva selección y foto guardada previa; el control de borrado se bloquea durante selección/carga.
+- Backend: antes de crear GridFS o metadata se requiere el documento aprobado `catalog_product_drafts` con el `source_id` y `status=draft`; allowlist sin documento devuelve 404 sin escritura. Se añadieron pruebas para draft existente/ausente y ruta, además de un test de contrato source-based del frontend.
+- Checks finales observados: backend `pytest -q` 193 passed, Ruff limpio, `pip check` sin dependencias rotas; frontend `npm test` 87 passed, lint y build completados. `git diff --check` pasó tras actualizar esta documentación.
+- Entorno local inspeccionado sin modificar catálogo: Mongo loopback preexistente, DB exacta `pin_cakes_catalog_8c3_test`, 3 categorías / 2 subcategorías / 18 productos privados, cero punteros de foto y cero usuarios/sesiones al inicio. No se reimportó manifiesto. El helper protegido creó un ADMIN sintético y su cleanup selectivo eliminó 1 usuario y 0 sesiones.
+- Intento manual: Uvicorn/Next solo en loopback; ruta admin anónima redirigió a login y `/api/auth/me` dio 401. No se envió contraseña ni se completó login; no se ejercitaron HTTP autenticados ni la UI de selección/upload/reemplazo/lectura/borrado. Por ello, esta etapa **no** acredita E2E HTTP/Mongo de fotos ni recorrido visual autenticado. Sin uploads; gate no quedó activo en proceso persistente. Uvicorn/Next de esta tentativa se detuvieron; Mongo no.
+- Pedidos TEST permanecieron deshabilitados. Sin cambios a manifiesto, drafts, descripciones o colecciones públicas. Documentación ampliada en README raíz y `backend/README.md`. Pendientes auditoría final, commit `fix: validate private photo workflow before upload`, push de la rama feature y verificación SHA/árbol limpio; no integrar a `main` sin indicación expresa.
+
 ## Etapa 8E.1 — foto primaria privada de productos aprobados (implementación validada)
 - Rama de trabajo `feature/private-product-photos-8e1`, basada en `main` sincronizado tras 8D.2.1; no integra esta rama a `main`.
 - Backend añade GridFS asíncrono `private_product_primary_photos`, metadata privada con índice único por `source_id` y rutas ADMIN GET metadata/content, PUT raw image y DELETE. Se limita a los 18 IDs aprobados, gate local + peer loopback y Origin/CSRF para mutaciones. No se añade campo ni URL a catálogo público/manifiesto.
