@@ -504,7 +504,7 @@ def test_import_gate_requires_exact_local_test_target_and_orders_disabled() -> N
 def test_temporary_admin_account_is_unique_and_strictly_marked() -> None:
     run_id = "a" * 32
     user = build_admin_user(run_id, "opaque-hash")
-    assert user["email"] == f"admin-catalog-8c4-{run_id}@example.com"
+    assert user["email"] == f"admin-catalog-8f4-{run_id}@example.com"
     assert user["role"] == "ADMIN"
     assert user["catalog_validation_run_id"] == run_id
     validate_owned_user(user, run_id)

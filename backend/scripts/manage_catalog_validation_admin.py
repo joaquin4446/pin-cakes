@@ -1,4 +1,4 @@
-"""Prepare/clean one synthetic ADMIN for 8C.4 local private-catalog validation.
+"""Prepare/clean one synthetic ADMIN for 8F.4 local private-catalog validation.
 
 Run from backend/ with explicit process-only environment settings. This tool is
 pinned to one loopback TEST database and only creates/deletes its marked user
@@ -25,6 +25,7 @@ TARGET_DATABASE = "pin_cakes_catalog_8c3_test"
 TARGET_URI = "mongodb://127.0.0.1:27017/"
 TARGET_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
 RUN_FIELD = "catalog_validation_run_id"
+RUN_PREFIX = "admin-catalog-8f4-"
 
 
 def parse_args() -> argparse.Namespace:
@@ -54,7 +55,7 @@ def validate_target(settings: Settings, args: argparse.Namespace) -> None:
         or settings.mongodb_database_alias is not None
         or {str(origin).rstrip("/") for origin in settings.cors_origins} != TARGET_ORIGINS
     ):
-        raise SystemExit("Refusing to run: effective settings do not match isolated 8C.4 TEST target")
+        raise SystemExit("Refusing to run: effective settings do not match isolated 8F.4 TEST target")
     if args.mode == "prepare" and settings.admin_product_drafts_enabled is not True:
         raise SystemExit("Refusing prepare: private admin draft gate must be enabled")
     if args.mode == "cleanup" and settings.admin_product_drafts_enabled is not False:
@@ -73,8 +74,8 @@ def build_admin_user(run_id: str, password_hash: str) -> dict[str, Any]:
     return {
         "_id": ObjectId(),
         "first_name": "Admin",
-        "last_name": f"Catálogo 8C.4 {run_id[:8]}",
-        "email": f"admin-catalog-8c4-{run_id}@example.com",
+        "last_name": f"Catálogo 8F.4 {run_id[:8]}",
+        "email": f"{RUN_PREFIX}{run_id}@example.com",
         "password_hash": password_hash,
         "role": "ADMIN",
         "email_verified": False,
@@ -90,7 +91,7 @@ def validate_owned_user(user: dict[str, Any], run_id: str) -> None:
         user.get(RUN_FIELD) != run_id
         or user.get("role") != "ADMIN"
         or user.get("is_active") is not True
-        or user.get("email") != f"admin-catalog-8c4-{run_id}@example.com"
+        or user.get("email") != f"{RUN_PREFIX}{run_id}@example.com"
     ):
         raise RuntimeError("Refusing cleanup: synthetic ADMIN ownership markers changed")
 
@@ -117,7 +118,7 @@ async def cleanup(database: Any, run_id: str) -> dict[str, int]:
     if len(matches) > 1:
         raise RuntimeError("Refusing cleanup: run marker is not unique")
     email_matches = await users.find(
-        {"email": f"admin-catalog-8c4-{run_id}@example.com"}
+        {"email": f"{RUN_PREFIX}{run_id}@example.com"}
     ).to_list(length=2)
     if len(email_matches) > 1 or (email_matches and not matches):
         raise RuntimeError("Refusing cleanup: synthetic email exists without a unique ownership marker")
@@ -180,9 +181,9 @@ async def run() -> int:
             user = await prepare(database, run_id, password_hash or "")
             print(f"Synthetic ADMIN prepared: email={user['email']} run_id={run_id}")
         else:
-            print(f"Selective 8C.4 account cleanup complete: {await cleanup(database, args.run_id or '')}")
+            print(f"Selective 8F.4 account cleanup complete: {await cleanup(database, args.run_id or '')}")
     except PyMongoError as exc:
-        raise SystemExit("8C.4 fixture operation failed: local TEST MongoDB unavailable or unsuccessful") from exc
+        raise SystemExit("8F.4 fixture operation failed: local TEST MongoDB unavailable or unsuccessful") from exc
     finally:
         await client.close()
     return 0
