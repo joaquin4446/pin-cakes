@@ -1,5 +1,13 @@
 # Etapa 8C.1 — Preparación privada de categorías
 
+### Etapa 8G.3 — contenido demostrativo privado del catálogo oficial
+
+- En la rama `feature/demo-catalog-content-8g3` se prepararon 18 descripciones editoriales provisionales en español y 18 fotos IA cuadradas para la jerarquía aprobada existente, usando la UI ADMIN privada y el TEST local `pin_cakes_catalog_8c3_test`. Las descripciones se verificaron individualmente contra el nombre seleccionado, y las 18 fichas reportan foto guardada tras recargar; Vainilla usa la imagen cuyo nombre de archivo fue confirmado por el usuario como correspondiente a ese producto.
+- La vista previa privada prefiere la descripción preliminar persistida, conserva fallback a la descripción base y muestra que imágenes/textos son provisionales IA, privados y no publicados, sin precios, disponibilidad ni pedidos. El catálogo público `categories`/`products` permanece separado; ventas y pedidos TEST permanecen deshabilitados. Los tres manifiestos V1 protegidos no se modificaron.
+- Ajuste responsive mínimo en `globals.css`: elimina `min-width: 320px` del body, que desbordaba viewports móviles efectivos de 288/300 px. La vista previa fue comprobada a 375, 390, 768 y 1280 CSS px sin overflow horizontal.
+- Validación automatizada: frontend 93/93 pruebas, ESLint y build Next.js aprobados; backend 199/199 pruebas y Ruff aprobados. El primer pytest incidentalmente heredó variables del API de test y falló pruebas de guardia de configuración; al aislar esas variables, suite completa aprobada. `git diff --check` se debe repetir al cierre.
+- Esta etapa permanece en la rama de feature. El contenido de catálogo de Mongo es datos locales de TEST y no se versionan fotos ni datos de base. No se publica ni integra a `main`.
+
 - Implementación en `feature/private-category-drafts-8c1`, basada en 8B.2 ya integrado en `main`.
 - Backend: colección independiente `catalog_category_drafts`; GET/POST/PATCH privados, ADMIN activo, gate loopback de borradores, Origin/CSRF en escrituras, schemas estrictos y respuesta allowlist. Nombre normalizado (espacios y `casefold`) con índice único; conflicto 409. No se escribe en catálogo público ni se publica.
 - Frontend: sección independiente «Categorías preliminares» en `/admin/catalogo`, con lectura/creación/edición/cancelación y estados accesibles; no altera opciones demo de borradores de producto.

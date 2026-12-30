@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { APPROVED_EDITORIAL_PRODUCT_IDS, APPROVED_EDITORIAL_PRODUCT_TOTAL } from "./editorial-workflow.js";
-import { filterOfficialCatalogProducts, formatOfficialPresentation, getOfficialCatalogCategories, getOfficialCatalogSubcategories } from "./official-catalog-preview.js";
+import { filterOfficialCatalogProducts, formatOfficialPresentation, getOfficialCatalogCategories, getOfficialCatalogSubcategories, resolveOfficialCatalogDescription } from "./official-catalog-preview.js";
 
 const component = await readFile(new URL("../components/official-catalog-preview.js", import.meta.url), "utf8");
 const dashboard = await readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8");
@@ -38,6 +38,13 @@ test("presentaciones conservan unidades y peso sin inventar porciones", () => {
   assert.equal(formatOfficialPresentation({ type: "weight", weight_grams: 500 }), "500 g");
   assert.equal(formatOfficialPresentation({ type: "weight", weight_grams: 1500 }), "1.5 kg");
   assert.doesNotMatch(formatOfficialPresentation({ type: "units", quantity_units: 6 }), /porciones/i);
+});
+
+test("la vista prefiere descripción editorial no vacía y declara el contenido IA provisional", () => {
+  assert.equal(resolveOfficialCatalogDescription({ editorial_description_draft: "  Texto editorial  ", description: "Texto base" }), "Texto editorial");
+  assert.equal(resolveOfficialCatalogDescription({ editorial_description_draft: "  ", description: "Texto base" }), "Texto base");
+  assert.equal(resolveOfficialCatalogDescription({ editorial_description_draft: null, description: null }), "");
+  assert.match(component, /generados con IA; provisionales y no publicados/i);
 });
 
 test("vista de solo lectura presenta errores, fotos ausentes y opciones aprobadas sin operaciones comerciales", () => {

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { getAdminCatalogErrorMessage, getAdminDraftHierarchy, getAdminPrimaryPhoto, getAdminPrimaryPhotoBlob } from "@/lib/admin-catalog-api";
 import { APPROVED_EDITORIAL_PRODUCT_TOTAL, inspectApprovedEditorialCatalog } from "@/lib/editorial-workflow";
-import { filterOfficialCatalogProducts, formatOfficialPresentation, getOfficialCatalogCategories, getOfficialCatalogSubcategories } from "@/lib/official-catalog-preview";
+import { filterOfficialCatalogProducts, formatOfficialPresentation, getOfficialCatalogCategories, getOfficialCatalogSubcategories, resolveOfficialCatalogDescription } from "@/lib/official-catalog-preview";
 
 function ProductPhoto({ product, userId }) {
   const [photo, setPhoto] = useState({ status: "loading", url: "" });
@@ -74,7 +74,7 @@ export default function OfficialCatalogPreview({ userId }) {
     <div className="mb-5 rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm sm:p-7">
       <p className="eyebrow">Vista interna · solo lectura</p>
       <h2 className="mt-2 font-serif text-2xl font-semibold text-brand-ink sm:text-3xl">Catálogo oficial · vista previa</h2>
-      <p className="mt-2 max-w-3xl text-sm leading-6 text-brand-ink/75">Productos, presentaciones y opciones aprobadas desde la jerarquía privada. No publicado · Sin precios, disponibilidad ni pedidos.</p>
+      <p className="mt-2 max-w-3xl text-sm leading-6 text-brand-ink/75">Productos, presentaciones y opciones aprobadas desde la jerarquía privada. Fotografías y textos demostrativos generados con IA; provisionales y no publicados. No publicado · Sin precios, disponibilidad ni pedidos.</p>
     </div>
     {catalog.status === "loading" && <p className="rounded-2xl bg-white p-5" role="status">Cargando catálogo oficial privado…</p>}
     {catalog.status === "error" && <div className="rounded-2xl border border-rose-900/20 bg-white p-5" role="alert"><p>{getAdminCatalogErrorMessage(catalog.error)} No mostramos contenido de ejemplo.</p><button className="mt-3 min-h-11 rounded-full border border-brand-ink/20 px-5 font-semibold" onClick={() => setCatalog((state) => ({ ...state, status: "loading", error: null, retry: state.retry + 1 }))} type="button">Reintentar lectura</button></div>}
@@ -97,7 +97,7 @@ export default function OfficialCatalogPreview({ userId }) {
           <ProductPhoto key={`${userId}:${product.source_id}`} product={product} userId={userId} />
           <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-brand-ink/65">{product.categoryName}{product.subcategoryName ? ` · ${product.subcategoryName}` : ""}</p>
           <h3 className="mt-1 font-serif text-xl font-semibold text-brand-ink">{product.name}</h3>
-          {product.description && <p className="mt-2 line-clamp-3 text-sm leading-6 text-brand-ink/80">{product.description}</p>}
+          {resolveOfficialCatalogDescription(product) && <p className="mt-2 line-clamp-3 text-sm leading-6 text-brand-ink/80">{resolveOfficialCatalogDescription(product)}</p>}
           <button aria-expanded={selectedId === product.id} aria-controls={`official-product-${product.id}`} className="mt-4 min-h-11 w-full rounded-full border border-brand-ink/20 px-4 font-semibold hover:bg-brand-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" onClick={() => setSelectedId((current) => current === product.id ? "" : product.id)} type="button">{selectedId === product.id ? "Cerrar detalles" : "Ver presentaciones y opciones"}</button>
           {selectedId === product.id && <div className="mt-4 border-t border-brand-ink/10 pt-4" id={`official-product-${product.id}`}>
             <h4 className="font-semibold">Presentaciones aprobadas</h4>

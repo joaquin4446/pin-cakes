@@ -30,3 +30,9 @@ export function formatOfficialPresentation(presentation) {
     : `${presentation.weight_grams} g`;
   return "Presentación no disponible";
 }
+
+export function resolveOfficialCatalogDescription(product) {
+  return typeof product?.editorial_description_draft === "string" && product.editorial_description_draft.trim()
+    ? product.editorial_description_draft.trim()
+    : product?.description || "";
+}
