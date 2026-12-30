@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/auth-context";
+import OfficialCatalogPreview from "@/components/official-catalog-preview";
 import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminPrimaryPhoto, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminPrimaryPhoto, getAdminPrimaryPhotoBlob, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft, uploadAdminPrimaryPhoto } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 import { filterEditorialProducts, hasUnsavedEditorialChanges, inspectApprovedEditorialCatalog, persistEditorialDescriptionIfChanged, resolveEditorialProductSelection, summarizeEditorialProgress, updateEditorialProduct } from "@/lib/editorial-workflow";
@@ -606,10 +607,10 @@ export default function AdminCatalogDashboard() {
         <p className="mt-2 max-w-3xl text-sm leading-6 text-brand-ink/75">Consulta productos y categorías, y crea borradores privados. Los borradores no se publican ni alteran el catálogo público.</p>
       </header>
 
-      <aside className="mb-6 rounded-2xl border border-amber-900/20 bg-amber-50 px-4 py-4 text-sm leading-6 text-amber-950 sm:px-5" role="note">
+      {resource !== "preview" && <aside className="mb-6 rounded-2xl border border-amber-900/20 bg-amber-50 px-4 py-4 text-sm leading-6 text-amber-950 sm:px-5" role="note">
         <strong className="block">Datos demostrativos</strong>
         <span>El contenido de este catálogo es sintético y no representa ofertas comerciales ni disponibilidad real.</span>
-      </aside>
+      </aside>}
 
       <div className="mb-5 flex flex-wrap gap-3" aria-label="Sección del catálogo">
         <button aria-pressed={resource === "products"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "products" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("products")} type="button">Productos</button>
@@ -617,9 +618,10 @@ export default function AdminCatalogDashboard() {
         <button aria-pressed={resource === "drafts"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "drafts" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("drafts")} type="button">Borradores</button>
         <button aria-pressed={resource === "category-drafts"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "category-drafts" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("category-drafts")} type="button">Categorías preliminares</button>
         <button aria-pressed={resource === "hierarchy"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "hierarchy" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("hierarchy")} type="button">Estructura privada</button>
+        <button aria-pressed={resource === "preview"} className={`min-h-11 rounded-full border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${resource === "preview" ? "border-brand-ink bg-brand-ink text-white" : "border-brand-ink/20 bg-white text-brand-ink"}`} onClick={() => chooseResource("preview")} type="button">Vista previa privada</button>
       </div>
 
-      {resource === "hierarchy" ? (
+      {resource === "preview" ? <OfficialCatalogPreview key={userId} userId={userId} /> : resource === "hierarchy" ? (
         <section aria-label="Estructura privada del catálogo aprobado" aria-live="polite" aria-busy={hierarchyState.status === "loading"}>
           <p className="mb-4 rounded-2xl border border-amber-900/20 bg-amber-50 p-4 text-sm text-amber-950">Preparación privada · Borradores · No publicado. Esta vista no habilita pedidos ni cambia el catálogo público.</p>
           {hierarchyState.status === "loading" && <p role="status">Cargando estructura privada…</p>}

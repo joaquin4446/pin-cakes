@@ -31,6 +31,12 @@ La etapa 8F.3 añade una especificación privada y versionada para los otros sie
 
 La auditoría revisó `/admin/catalogo` a 375, 390, 768 y 1280 px. En 768 px se reprodujo overflow horizontal causado por mostrar el menú ancho de escritorio desde `md`; el menú compacto se mantiene ahora hasta `lg` (`frontend/src/components/site-header.js`). Tras el ajuste no hubo overflow en los cuatro viewports. Se inspeccionaron filtros, borradores, presentaciones y panel de foto con sesión ADMIN: los 18 borradores permanecen privados y sin descripción preliminar; las presentaciones inspeccionadas coinciden con las definiciones, sin agregar opciones comerciales. La ausencia de fotos muestra el estado vacío esperado; no se cargaron imágenes. El ADMIN temporal y sus sesiones se limpiaron selectivamente y logout completó con 204. Esta rama de auditoría no se integra a `main`; la evidencia detallada está en [`memory-bank/PROGRESS.md`](memory-bank/PROGRESS.md).
 
+### Vista previa privada del catálogo oficial — Etapa 8G.2
+
+Se añade en `/admin/catalogo` la pestaña «Vista previa privada», protegida por el mismo guard ADMIN existente y alimentada exclusivamente desde `GET /api/admin/catalog/draft-hierarchy`. La vista comprueba la integridad del allowlist de 18 productos aprobados y bloquea la presentación si faltan o están duplicados; no carga productos demostrativos como sustituto. Permite filtrar por categoría/subcategoría y buscar por nombre, presenta detalles persistidos y fotos mediante las lecturas privadas existentes, con estado explícito cuando una foto no existe. Es solo lectura y se identifica como interna/no publicada: no añade precios, disponibilidad, pedidos, escrituras, endpoints, colecciones ni copias del catálogo en el frontend.
+
+Validación frontend observada en `feature/private-official-catalog-preview-8g2`: `npm test` 92/92, `npm run lint` y build de producción Next.js completados. La revisión de navegador fue anónima: confirmó que el guard mantiene oculto el contenido y que la verificación de sesión falla con la API no disponible; por ello no acredita la vista autenticada ni la carga real de la jerarquía/fotos. No se completó una auditoría responsive válida a 375/390/768/1280 px ni la matriz integral de teclado/lector de pantalla. Los tres manifiestos protegidos permanecen sin cambios; no se modificaron backend, Mongo ni el catálogo público. Esta rama permanece separada de `main`.
+
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
