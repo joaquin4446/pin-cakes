@@ -10,6 +10,7 @@ from pymongo.errors import PyMongoError
 
 from app.api.middleware import OrderRequestBodyLimitMiddleware
 from app.api.routes.admin_catalog import router as admin_catalog_router
+from app.api.routes.admin_product_photos import router as admin_product_photos_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.customers import router as customers_router
@@ -93,7 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
         }),
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=[
             "Accept",
             "Content-Type",
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(catalog_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")
     application.include_router(admin_catalog_router, prefix="/api")
+    application.include_router(admin_product_photos_router, prefix="/api")
     application.include_router(customers_router, prefix="/api")
     if _order_api_authorized(resolved_settings):
         from app.api.routes.orders import router as orders_router

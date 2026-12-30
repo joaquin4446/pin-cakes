@@ -183,6 +183,82 @@ export async function updateAdminEditorialDescription(draftId, description, csrf
   return result;
 }
 
+const PRIMARY_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const PRIMARY_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function primaryPhotoPath(sourceId, suffix = "") {
+  if (typeof sourceId !== "string" || !sourceId) throw new TypeError("Identificador de producto no válido.");
+  return `/api/admin/catalog/approved-products/${encodeURIComponent(sourceId)}/primary-photo${suffix}`;
+}
+
+function validatePrimaryPhotoMetadata(payload, sourceId) {
+  if (!isRecord(payload) || payload.source_id !== sourceId || !PRIMARY_PHOTO_TYPES.has(payload.content_type) ||
+    !Number.isInteger(payload.byte_length) || payload.byte_length < 1 || payload.byte_length > PRIMARY_PHOTO_MAX_BYTES ||
+    !Number.isInteger(payload.width) || payload.width < 1 || !Number.isInteger(payload.height) || payload.height < 1 ||
+    typeof payload.updated_at !== "string" || Number.isNaN(Date.parse(payload.updated_at)) || Object.keys(payload).some((key) => !["source_id", "content_type", "byte_length", "width", "height", "updated_at"].includes(key))) {
+    throw new AdminCatalogApiError("El servicio devolvió metadatos de foto no válidos.", { kind: "invalid-payload" });
+  }
+  return payload;
+}
+
+async function primaryPhotoRequest(sourceId, suffix = "", options = {}) {
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}${primaryPhotoPath(sourceId, suffix)}`, {
+      method: options.method || "GET",
+      headers: {
+        Accept: options.binary ? "image/jpeg, image/png, image/webp" : "application/json",
+        ...(options.file ? { "Content-Type": options.file.type } : {}),
+        ...(options.method === "PUT" || options.method === "DELETE" ? { "X-CSRF-Token": options.csrfToken || "" } : {}),
+      },
+      credentials: "include",
+      cache: "no-store",
+      ...(options.file ? { body: options.file } : {}),
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new AdminCatalogApiError("No se pudo conectar con el servicio de fotos privadas.", { kind: "network" });
+  }
+  if (options.allowMissing && response.status === 404) return null;
+  if (!response.ok) throw makeHttpError(response.status);
+  if (options.noContent) {
+    if (response.status !== 204) throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { kind: "invalid-payload" });
+    return;
+  }
+  if (options.binary) {
+    const blob = await response.blob();
+    if (!PRIMARY_PHOTO_TYPES.has(blob.type) || blob.size < 1 || blob.size > PRIMARY_PHOTO_MAX_BYTES) {
+      throw new AdminCatalogApiError("El servicio devolvió una imagen no válida.", { kind: "invalid-payload" });
+    }
+    return blob;
+  }
+  let payload;
+  try { payload = await response.json(); } catch {
+    throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
+  }
+  return validatePrimaryPhotoMetadata(payload, sourceId);
+}
+
+export async function getAdminPrimaryPhoto(sourceId, { signal } = {}) {
+  return primaryPhotoRequest(sourceId, "", { allowMissing: true, signal });
+}
+
+export async function getAdminPrimaryPhotoBlob(sourceId, { signal } = {}) {
+  return primaryPhotoRequest(sourceId, "/content", { binary: true, signal });
+}
+
+export async function uploadAdminPrimaryPhoto(sourceId, file, csrfToken, { signal } = {}) {
+  if (!(file instanceof Blob) || file.size < 1 || file.size > PRIMARY_PHOTO_MAX_BYTES || !PRIMARY_PHOTO_TYPES.has(file.type)) {
+    throw new TypeError("Selecciona una imagen JPEG, PNG o WebP de hasta 5 MiB.");
+  }
+  return primaryPhotoRequest(sourceId, "", { method: "PUT", file, csrfToken, signal });
+}
+
+export async function deleteAdminPrimaryPhoto(sourceId, csrfToken, { signal } = {}) {
+  return primaryPhotoRequest(sourceId, "", { method: "DELETE", csrfToken, noContent: true, signal });
+}
+
 function validateCategoryDraft(item) {
   if (
     !isRecord(item) || typeof item.id !== "string" || !item.id ||

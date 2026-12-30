@@ -68,7 +68,7 @@
 | Backend responsable de identidad, autorización y propiedad | Ocultar controles en frontend no es seguridad; validar cada operación. |
 | Python, FastAPI, Pydantic y REST | Stack backend aprobado. |
 | MongoDB previsto | Persistencia del dominio; sin conexión todavía. |
-| GridFS como opción inicial local para imágenes, pendiente de validar en fase backend | No equivale a decisión productiva; mantener archivos privados. |
+| Etapa 8E.1 valida GridFS async para una foto primaria privada ADMIN por producto aprobado; sin alcance para fotos de clientes/pedidos, galería ni publicación | Decisión local de etapa, no aprobación de storage productivo. Requiere ADMIN, validación estricta de imagen y acceso privado; mantener archivos privados. |
 | MVP sin pagos online | Cotizaciones no implican proceso de cobro. |
 | Dinero en unidad menor entera + moneda o Decimal exacto | Evitar floats. |
 | Logo preservado; paleta actual es propuesta basada en referencia de marca | Contraste y tokens requieren validación visual. |

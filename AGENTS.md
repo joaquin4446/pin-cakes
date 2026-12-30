@@ -6,7 +6,7 @@ Construir por etapas una aplicación de repostería con landing, catálogo, soli
 ## Stack aprobado
 - Frontend futuro: JavaScript, React, Next.js App Router y JSX; Tailwind CSS instalado localmente con npm y configurado mediante PostCSS para Next.js. No usar Play CDN ni scripts externos de Tailwind.
 - Backend: Python, FastAPI, Pydantic y API REST; Etapa 5B incorpora lectura pública de catálogo y MongoDB mediante PyMongo Async (`AsyncMongoClient`). `GET /api/health` sigue siendo liveness independiente.
-- Persistencia: MongoDB para categorías/productos sintéticos en Etapa 5B. GridFS para imágenes de referencia queda fuera de alcance y sujeto a validación futura.
+- Persistencia: MongoDB para categorías/productos sintéticos en Etapa 5B. Etapa 8E.1 autoriza GridFS únicamente para fotos primarias privadas ADMIN de productos aprobados; no usar para galerías, publicación ni fotos de clientes.
 - Roles previstos: `CUSTOMER`, `EMPLOYEE` y `ADMIN`; registro público solo para clientes. El backend es la autoridad para autenticación, autorización y pertenencia de recursos.
 - No instalar dependencias ni conectar servicios sin autorización de la etapa correspondiente.
 

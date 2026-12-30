@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/auth-context";
-import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft } from "@/lib/admin-catalog-api";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminPrimaryPhoto, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminPrimaryPhoto, getAdminPrimaryPhotoBlob, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft, uploadAdminPrimaryPhoto } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
 import { filterEditorialProducts, hasUnsavedEditorialChanges, inspectApprovedEditorialCatalog, persistEditorialDescriptionIfChanged, resolveEditorialProductSelection, summarizeEditorialProgress, updateEditorialProduct } from "@/lib/editorial-workflow";
 
@@ -14,6 +15,94 @@ function availabilityLabel(value) {
   if (value === "available") return "Disponible (demo)";
   if (value === "unavailable") return "No disponible (demo)";
   return "Requiere cotización (demo)";
+}
+
+function AdminPrimaryPhotoPanel({ sourceId, productName, userId, csrfToken }) {
+  const [photo, setPhoto] = useState({ status: "loading", metadata: null, url: "", error: "" });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const requestRef = useRef(null);
+
+  const load = useCallback(async (signal) => {
+    const metadata = await getAdminPrimaryPhoto(sourceId, { signal });
+    if (!metadata) return { metadata: null, url: "" };
+    const blob = await getAdminPrimaryPhotoBlob(sourceId, { signal });
+    return { metadata, blob };
+  }, [sourceId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    requestRef.current = controller;
+    load(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setPhoto({ status: "success", metadata: result.metadata, url: result.blob ? URL.createObjectURL(result.blob) : "", error: "" });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setPhoto({ status: "error", metadata: null, url: "", error: getAdminCatalogErrorMessage(error) });
+    });
+    return () => {
+      controller.abort();
+      requestRef.current?.abort();
+      if (requestRef.current === controller) requestRef.current = null;
+    };
+  }, [load, userId]);
+
+  useEffect(() => () => {
+    if (photo.url) URL.revokeObjectURL(photo.url);
+  }, [photo.url]);
+
+  async function choosePhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setMessage("");
+    const controller = new AbortController();
+    requestRef.current?.abort();
+    requestRef.current = controller;
+    try {
+      const metadata = await uploadAdminPrimaryPhoto(sourceId, file, csrfToken, { signal: controller.signal });
+      const blob = await getAdminPrimaryPhotoBlob(sourceId, { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setPhoto({ status: "success", metadata, url: URL.createObjectURL(blob), error: "" });
+        setMessage("Foto principal privada guardada.");
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setMessage(`${getAdminCatalogErrorMessage(error)} La foto anterior se conserva si la subida no se completó.`);
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  async function removePhoto() {
+    if (!window.confirm(`¿Eliminar la foto principal privada de «${productName}»?`)) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await deleteAdminPrimaryPhoto(sourceId, csrfToken);
+      setPhoto({ status: "success", metadata: null, url: "", error: "" });
+      setMessage("Foto principal eliminada.");
+    } catch (error) {
+      setMessage(getAdminCatalogErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section aria-labelledby="primary-photo-title" className="mt-6 rounded-2xl border border-brand-ink/10 bg-brand-cream/30 p-4">
+    <h3 className="font-semibold" id="primary-photo-title">Foto principal privada</h3>
+    <p className="mt-1 text-sm text-brand-ink/70">Solo administradores autenticados · JPEG, PNG o WebP · máximo 5 MiB. No se publica en el catálogo.</p>
+    {photo.status === "loading" && <p className="mt-3 text-sm" role="status">Cargando foto privada…</p>}
+    {photo.status === "error" && <p className="mt-3 text-sm text-rose-900" role="alert">{photo.error}</p>}
+    {photo.url && <figure className="mt-3"><Image alt={`Foto principal privada de ${productName}`} className="max-h-64 w-auto rounded-xl border border-brand-ink/10 object-contain" height={photo.metadata.height} src={photo.url} unoptimized width={photo.metadata.width} /><figcaption className="mt-1 text-xs text-brand-ink/70">{photo.metadata?.width} × {photo.metadata?.height} · {Math.ceil((photo.metadata?.byte_length || 0) / 1024)} KiB</figcaption></figure>}
+    {photo.status === "success" && !photo.metadata && <p className="mt-3 text-sm">Todavía no hay foto principal.</p>}
+    <div className="mt-4 flex flex-wrap gap-2">
+      <label className="button-primary inline-flex min-h-10 cursor-pointer items-center px-4 text-sm">{busy ? "Procesando…" : photo.metadata ? "Reemplazar foto" : "Seleccionar foto"}
+        <input accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy || photo.status === "loading"} onChange={choosePhoto} type="file" />
+      </label>
+      {photo.metadata && <button className="min-h-10 rounded-full border border-rose-900/30 px-4 text-sm font-semibold text-rose-900 disabled:opacity-50" disabled={busy} onClick={removePhoto} type="button">Eliminar foto</button>}
+    </div>
+    {message && <p className="mt-2 text-sm" role={message.includes("guardada") || message.includes("eliminada") ? "status" : "alert"}>{message}</p>}
+  </section>;
 }
 
 export default function AdminCatalogDashboard() {
@@ -573,6 +662,7 @@ export default function AdminCatalogDashboard() {
                   {selectedEditorialProduct.editorial_description_draft && <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold" disabled={editorialBusy} onClick={() => setEditorialForm("")} type="button">Limpiar descripción preliminar</button>}
                   {selectedIndex >= 0 && selectedIndex < filteredEditorialProducts.length - 1 && <button className="min-h-11 rounded-full border border-brand-ink/20 bg-white px-5 font-semibold" disabled={editorialBusy} onClick={() => selectEditorialProduct(filteredEditorialProducts[selectedIndex + 1])} type="button">Siguiente producto</button>}
                 </div>
+                <AdminPrimaryPhotoPanel key={`${userId}:${selectedEditorialProduct.source_id}`} sourceId={selectedEditorialProduct.source_id} productName={selectedEditorialProduct.name} userId={userId} csrfToken={csrfToken} />
               </section>}
             </div>
           ))}

@@ -277,7 +277,15 @@ La limpieza verifica markers, relación de categoría, productos referenciados y
 
 El frontend usa `fetch` server-side desde Next.js hacia el origen de esta API (`http://127.0.0.1:8000` por defecto). Configura `PINCAKES_API_BASE_URL` en el proceso Next.js si el origen cambia; no se usa `NEXT_PUBLIC_`. Las peticiones mandan `cache: "no-store"`, así que cada render solicita datos nuevos y no depende de revalidación/caché de Next. Para desarrollo local: iniciar MongoDB, arrancar Uvicorn en el puerto 8000, cargar el seed si hace falta y después iniciar Next en el puerto 3000. El frontend conserva búsqueda/categoría/orden local sobre la lista leída y diferencia un 404 real de un 503 o fallo de conexión.
 
-La API publica únicamente categorías/productos sintéticos marcados `is_demo`; no se crean ni modifican documentos desde Next. Imágenes permanecen `null`, no se añade upload/GridFS. El carrito es solo memoria del navegador con una instantánea del producto, no persistencia ni creación de pedidos.
+La API pública sigue limitada a categorías/productos sintéticos marcados `is_demo`. Etapa 8E.1 añade el manejo privado de una foto primaria por cada uno de los 18 productos aprobados, solo mediante rutas ADMIN; no modifica el manifiesto, no publica imágenes ni expone URLs públicas. El carrito es solo memoria del navegador con una instantánea del producto, no persistencia ni creación de pedidos.
+
+## Etapa 8E.1 — fotos primarias privadas de productos aprobados
+
+- GridFS usa el bucket `private_product_primary_photos`; `admin_product_primary_photos` guarda un único puntero por `source_id`, limitado a la allowlist exacta del manifiesto. Solo ADMIN con sesión activa puede consultar metadatos/contenido, reemplazar o eliminar. Las mutaciones también requieren el gate local de borradores habilitado, peer loopback, Origin confiable y CSRF. Ese gate es una protección de desarrollo/test, no un límite de seguridad para producción.
+- Rutas bajo `/api/admin/catalog/approved-products/{source_id}/primary-photo`: `GET` metadata, `PUT` carga raw-body, `DELETE` elimina; `/content` devuelve bytes autenticados. El navegador no recibe file ID de GridFS ni URL pública. Respuestas de contenido llevan `private, no-store`, `nosniff` y CSP restrictiva.
+- Pillow acepta solo JPEG, PNG y WebP decodificables, limita entrada/salida a 5 MiB y dimensiones totales a 20 megapíxeles, aplica orientación EXIF y vuelve a codificar para retirar metadatos. SVG, archivos arbitrarios y contenido no imagen se rechazan. El MIME declarado debe coincidir con el formato detectado.
+- Reemplazo escribe el nuevo objeto antes de actualizar el puntero y luego intenta borrar el anterior; eliminación quita primero el puntero. Fallos de limpieza se registran y pueden dejar un objeto GridFS huérfano, sin revertir un puntero ya confirmado. La interfaz ADMIN muestra una vista previa autenticada mediante Blob local y no altera datos públicos/editoriales.
+- La suite específica usa imágenes sintéticas y dobles, sin fotos reales. Esta implementación no habilita galerías, publicación, almacenamiento externo, uploads de clientes ni cambios al manifiesto aprobado.
 
 ## Configuración
 
@@ -305,4 +313,4 @@ El comando crea índices únicos por slug y un índice de consulta; hace upsert 
 
 ## Límites de 6D
 
-No se implementan pedidos, carrito persistente, uploads/GridFS, imágenes comerciales ni gestión frontend de campos distintos del teléfono. Tampoco se implementan verificación/recuperación de correo, cambio de contraseña, gestión de sesiones concurrentes o bootstrap administrativo. La suite automatizada usa fakes; la verificación manual en Mongo local no equivale a pruebas de despliegue TLS/proxy productivo. La integración 6D.2 debe validarse aparte en navegador y contra FastAPI/Mongo aislado.
+No se implementan pedidos ni carrito persistente, galerías, publicación de fotos, uploads de clientes o almacenamiento externo. Las fotos primarias privadas de 8E.1 no son imágenes comerciales públicas. Tampoco se implementan verificación/recuperación de correo, cambio de contraseña, gestión de sesiones concurrentes o bootstrap administrativo. La suite automatizada usa fakes; la verificación manual en Mongo local no equivale a pruebas de despliegue TLS/proxy productivo.

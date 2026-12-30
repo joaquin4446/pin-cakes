@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft } from "./admin-catalog-api.js";
+import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminPrimaryPhoto, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDashboardCounts, getAdminDraftHierarchy, getAdminPrimaryPhoto, getAdminPrimaryPhotoBlob, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft, uploadAdminPrimaryPhoto } from "./admin-catalog-api.js";
 import { ADMIN_CATALOG_LOGIN_PATH, ADMIN_HOME_LOGIN_PATH, getAdminCatalogAccess } from "./admin-catalog-ui.js";
 import { getPostLoginDestination } from "./auth-navigation.js";
 
@@ -228,6 +228,46 @@ test("guarda descripción editorial solo mediante PATCH privado y valida el resu
   assert.equal(call.options.headers["X-CSRF-Token"], "csrf-token");
   assert.deepEqual(JSON.parse(call.options.body), { editorial_description_draft: "Texto preliminar" });
   await assert.rejects(updateAdminEditorialDescription("id", "x".repeat(1001), "csrf"), TypeError);
+});
+
+test("gestiona una foto principal con cookie, CSRF, no-store y contenido binario autenticado", async () => {
+  const sourceId = "product-vainilla";
+  const metadata = { source_id: sourceId, content_type: "image/png", byte_length: 4, width: 2, height: 2, updated_at: "2026-04-02T00:00:00Z" };
+  const file = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "image/png" });
+  const calls = [];
+  await withMockedFetch(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "PUT") return Response.json(metadata);
+    if (options.method === "DELETE") return new Response(null, { status: 204 });
+    if (String(url).endsWith("/content")) return new Response(file, { status: 200, headers: { "Content-Type": "image/png" } });
+    return Response.json(metadata);
+  }, async () => {
+    assert.deepEqual(await getAdminPrimaryPhoto(sourceId), metadata);
+    assert.equal((await getAdminPrimaryPhotoBlob(sourceId)).type, "image/png");
+    assert.deepEqual(await uploadAdminPrimaryPhoto(sourceId, file, "csrf-photo"), metadata);
+    assert.equal(await deleteAdminPrimaryPhoto(sourceId, "csrf-photo"), undefined);
+  });
+  assert.equal(calls[0].url, `http://localhost:8000/api/admin/catalog/approved-products/${sourceId}/primary-photo`);
+  assert.equal(calls[1].url, `${calls[0].url}/content`);
+  assert.equal(calls[1].options.credentials, "include");
+  assert.equal(calls[1].options.cache, "no-store");
+  assert.equal(calls[2].options.method, "PUT");
+  assert.equal(calls[2].options.headers["Content-Type"], "image/png");
+  assert.equal(calls[2].options.headers["X-CSRF-Token"], "csrf-photo");
+  assert.equal(calls[2].options.body, file);
+  assert.equal(calls[3].options.method, "DELETE");
+  assert.equal(calls[3].options.headers["X-CSRF-Token"], "csrf-photo");
+});
+
+test("trata la foto ausente como vacío, rechaza metadatos inválidos y limita formatos/tamaño", async () => {
+  await withMockedFetch(async () => new Response(null, { status: 404 }), async () => {
+    assert.equal(await getAdminPrimaryPhoto("product-vainilla"), null);
+  });
+  await withMockedFetch(async () => Response.json({ source_id: "other", file_id: "internal" }), async () => {
+    await assert.rejects(getAdminPrimaryPhoto("product-vainilla"), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
+  });
+  await assert.rejects(uploadAdminPrimaryPhoto("product-vainilla", new Blob(["x"], { type: "image/svg+xml" }), "csrf"), TypeError);
+  await assert.rejects(uploadAdminPrimaryPhoto("product-vainilla", new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/png" }), "csrf"), TypeError);
 });
 
 test("valida estrictamente categoría preliminar y convierte errores HTTP en mensajes neutros", async () => {

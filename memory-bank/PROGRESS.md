@@ -26,6 +26,16 @@
 
 # Progreso
 
+## Etapa 8E.1 — foto primaria privada de productos aprobados (implementación validada)
+- Rama de trabajo `feature/private-product-photos-8e1`, basada en `main` sincronizado tras 8D.2.1; no integra esta rama a `main`.
+- Backend añade GridFS asíncrono `private_product_primary_photos`, metadata privada con índice único por `source_id` y rutas ADMIN GET metadata/content, PUT raw image y DELETE. Se limita a los 18 IDs aprobados, gate local + peer loopback y Origin/CSRF para mutaciones. No se añade campo ni URL a catálogo público/manifiesto.
+- Pillow normaliza JPEG/PNG/WebP decodificados, aplica EXIF transpose, elimina metadatos mediante re-encode, máximo 5 MiB y 20 MP. Reemplazo escribe antes de cambiar puntero; cleanup registra fallos; en error de resultado Mongo ambiguo verifica el puntero antes de borrar el nuevo archivo.
+- Panel ADMIN con vista previa vía Blob autenticado, reemplazo y eliminación confirmada; cleanup de object URL y abort de solicitudes. Sin galería, publicación, storage externo ni fotos de clientes.
+- Validación automatizada final observada: backend `pytest -q` 189 passed, Ruff `app tests` limpio y `pip check` correcto; frontend `npm test` 86 passed, lint y build production exitosos.
+- Validación real en MongoDB local `127.0.0.1:27017`, DB exacta `pin_cakes_catalog_8c3_test`, guardas `environment=test`, pedidos deshabilitados y gate privado habilitado: con dos imágenes sintéticas se completó upload/read/replace/delete mediante repositorio async; metadata quedó ausente, ambos objetos GridFS eliminados y no se tocó catálogo público. El source elegido no tenía foto antes de probar.
+- Suites repetidas después del hardening de error ambiguo: backend 189 passed, Ruff limpio, `pip check` correcto; frontend 86 passed, lint y build production exitosos. Revisión de documentación completada.
+- Pendiente de cierre: auditoría final de secretos/diff, commit `feat: add private product primary photo management`, push normal a `origin/feature/private-product-photos-8e1` y verificar SHA remoto/árbol limpio. No publicar ni integrar a `main` sin autorización expresa.
+
 ## Etapa 8D.2.1 — consistencia del estado editorial (implementación)
 - Base: `main` contiene 8D.2 por fast-forward; SHA `ead8543b45162d23f02e4811327d8a7868fc7a00` fue verificado idéntico en `origin/main`. Rama de esta continuación: `feature/editorial-state-consistency-8d2-1`.
 - Auditoría del catálogo basada solo en los 18 `source_id` aprobados: distingue faltantes y duplicados, no cuenta borradores manuales, deduplica el resumen y bloquea la edición de coincidencias ambiguas. El progreso visible se calcula únicamente si la integridad está completa.
