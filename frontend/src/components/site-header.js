@@ -32,7 +32,7 @@ export default function SiteHeader() {
           </span>
         </Link>
 
-        <nav aria-label="Navegación principal" className="hidden md:block">
+        <nav aria-label="Navegación principal" className="hidden lg:block">
           <ul className="flex items-center gap-5 lg:gap-7">
             {!TEST_LABORATORY && navigationLinks.map(({ href, label }) => (
               <li key={href}>
@@ -47,7 +47,7 @@ export default function SiteHeader() {
           </ul>
         </nav>
 
-        <details className="group relative md:hidden">
+        <details className="group relative lg:hidden">
           <summary
             aria-label="Abrir menú de navegación"
             className="menu-toggle"

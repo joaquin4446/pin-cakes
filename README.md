@@ -27,6 +27,10 @@ En 8F.2 se aplicó el importador contra MongoDB local `127.0.0.1:27017`, base TE
 
 La etapa 8F.3 añade una especificación privada y versionada para los otros siete productos: unidades en Galletas New York y Tartaleta de frutas; pesos en Pasta seca; diámetros/rangos aprobados para Quesillo y tres gelatinas. Las estimaciones de porciones solo se presentan donde existen rangos. La validación 8F.4 completó la persistencia real y la consulta desde sesión ADMIN en el entorno local TEST; evidencia y límites en `backend/README.md` y [`memory-bank/PROGRESS.md`](memory-bank/PROGRESS.md). La rama de verificación 8F.4 no se integra a `main`. No se modifican los manifiestos V1, no se añaden precios, disponibilidad comercial ni se autoriza publicación, ventas o pedidos reales. Ver `backend/README.md`, [`specs/DATA_MODEL.md`](specs/DATA_MODEL.md) y [`memory-bank/PROGRESS.md`](memory-bank/PROGRESS.md).
 
+### Auditoría responsive privada — Etapa 8G.1
+
+La auditoría revisó `/admin/catalogo` a 375, 390, 768 y 1280 px. En 768 px se reprodujo overflow horizontal causado por mostrar el menú ancho de escritorio desde `md`; el menú compacto se mantiene ahora hasta `lg` (`frontend/src/components/site-header.js`). Tras el ajuste no hubo overflow en los cuatro viewports. Se inspeccionaron filtros, borradores, presentaciones y panel de foto con sesión ADMIN: los 18 borradores permanecen privados y sin descripción preliminar; las presentaciones inspeccionadas coinciden con las definiciones, sin agregar opciones comerciales. La ausencia de fotos muestra el estado vacío esperado; no se cargaron imágenes. El ADMIN temporal y sus sesiones se limpiaron selectivamente y logout completó con 204. Esta rama de auditoría no se integra a `main`; la evidencia detallada está en [`memory-bank/PROGRESS.md`](memory-bank/PROGRESS.md).
+
 ## Organización
 ```text
 .agents/rules/  reglas accionables por ámbito
