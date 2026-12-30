@@ -417,14 +417,14 @@ test("la pestaña de categorías preliminares crea/edita/cancela sin reemplazar 
 
 test("la bandeja editorial mantiene un único editor y conserva campos aprobados como solo lectura", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
-  assert.match(source, /flattenApprovedEditorialProducts\(hierarchyState\.items\)/);
+  assert.match(source, /inspectApprovedEditorialCatalog\(hierarchyState\.items\)/);
   assert.match(source, /Clasificación privada · \{selectedEditorialProduct\.categoryName\}/);
   assert.match(source, /Descripción original aprobada \(solo lectura\)/);
   assert.match(source, /Alias aprobado \(solo lectura\)/);
   assert.match(source, /aprobados \(solo lectura\)/);
   assert.match(source, /Cancelar<\/button>/);
   assert.match(source, /Limpiar descripción preliminar/);
-  assert.match(source, /updateAdminEditorialDescription\(product\.id, value \|\| null/);
+  assert.match(source, /updateAdminEditorialDescription\(product\.id, value, csrfToken/);
   assert.doesNotMatch(source, /renderProductCard/);
 });
 

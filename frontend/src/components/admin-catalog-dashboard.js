@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useAuth } from "@/context/auth-context";
 import { AdminCatalogApiError, createAdminCategoryDraft, createAdminProductDraft, deleteAdminProductDraft, getAdminActiveCategories, getAdminCategoryDrafts, getAdminCatalogErrorMessage, getAdminCatalogPage, getAdminDraftHierarchy, getAdminProductDrafts, updateAdminCategoryDraft, updateAdminEditorialDescription, updateAdminProductDraft } from "@/lib/admin-catalog-api";
 import { ADMIN_CATALOG_LOGIN_PATH, getAdminCatalogAccess } from "@/lib/admin-catalog-ui";
-import { filterEditorialProducts, flattenApprovedEditorialProducts, summarizeEditorialProgress, updateEditorialProduct } from "@/lib/editorial-workflow";
+import { filterEditorialProducts, hasUnsavedEditorialChanges, inspectApprovedEditorialCatalog, persistEditorialDescriptionIfChanged, resolveEditorialProductSelection, summarizeEditorialProgress, updateEditorialProduct } from "@/lib/editorial-workflow";
 
 const PAGE_SIZE = 20;
 const initialState = { status: "loading", data: null, error: null };
@@ -291,6 +291,16 @@ export default function AdminCatalogDashboard() {
   }
 
   function selectEditorialProduct(product) {
+    if (editorialBusy || product.integrityAmbiguous) return false;
+    const currentProduct = editorialProducts.find((item) => item.id === editorialSelectionRef.current);
+    const selection = resolveEditorialProductSelection({
+      currentProductId: currentProduct?.id || "",
+      requestedProductId: product.id,
+      formValue: editorialForm,
+      persistedValue: currentProduct?.editorial_description_draft,
+      confirmDiscard: () => window.confirm("Hay cambios sin guardar. ¿Descartarlos y cambiar de producto?"),
+    });
+    if (!selection.changed) return false;
     if (selectedEditorialProductId) {
       editorialRequests.current.get(selectedEditorialProductId)?.abort();
       editorialRequests.current.delete(selectedEditorialProductId);
@@ -300,22 +310,11 @@ export default function AdminCatalogDashboard() {
     setEditorialForm(product.editorial_description_draft || "");
     setEditorialBusy(false);
     setEditorialMessage("");
-  }
-
-  function clearEditorialSelection() {
-    const selectedId = editorialSelectionRef.current;
-    if (selectedId) {
-      editorialRequests.current.get(selectedId)?.abort();
-      editorialRequests.current.delete(selectedId);
-    }
-    editorialSelectionRef.current = "";
-    setSelectedEditorialProductId("");
-    setEditorialForm("");
-    setEditorialBusy(false);
-    setEditorialMessage("");
+    return true;
   }
 
   function cancelEditorialEdit(product) {
+    if (editorialBusy) return;
     editorialRequests.current.get(product.id)?.abort();
     editorialRequests.current.delete(product.id);
     setEditorialForm(product.editorial_description_draft || "");
@@ -326,14 +325,22 @@ export default function AdminCatalogDashboard() {
   async function saveEditorialDescription(product) {
     const controller = new AbortController();
     const owner = userId;
-    const value = editorialForm.trim();
     editorialRequests.current.get(product.id)?.abort();
     editorialRequests.current.set(product.id, controller);
     setEditorialBusy(true);
     setEditorialMessage("");
     try {
-      const updated = await updateAdminEditorialDescription(product.id, value || null, csrfToken, { signal: controller.signal });
+      const save = await persistEditorialDescriptionIfChanged({
+        formValue: editorialForm,
+        persistedValue: product.editorial_description_draft,
+        persist: (value) => updateAdminEditorialDescription(product.id, value, csrfToken, { signal: controller.signal }),
+      });
       if (controller.signal.aborted || accountEpoch.current.userId !== owner || editorialRequests.current.get(product.id) !== controller || editorialSelectionRef.current !== product.id) return;
+      if (!save.changed) {
+        setEditorialMessage("No hay cambios para guardar.");
+        return;
+      }
+      const updated = save.result;
       setHierarchyState((current) => ({ ...current, items: updateEditorialProduct(current.items, product.id, updated.editorial_description_draft) }));
       setEditorialForm(updated.editorial_description_draft || "");
       setEditorialMessage("Descripción guardada como preliminar privada.");
@@ -349,12 +356,14 @@ export default function AdminCatalogDashboard() {
     }
   }
 
-  const editorialProducts = hierarchyState.status === "success" ? flattenApprovedEditorialProducts(hierarchyState.items) : [];
-  const editorialProgress = summarizeEditorialProgress(editorialProducts);
+  const editorialCatalog = hierarchyState.status === "success" ? inspectApprovedEditorialCatalog(hierarchyState.items) : { products: [], integrity: null };
+  const editorialProducts = editorialCatalog.products;
+  const editorialIntegrity = editorialCatalog.integrity;
+  const editorialProgress = editorialIntegrity?.isComplete ? summarizeEditorialProgress(editorialProducts) : null;
   const filteredEditorialProducts = filterEditorialProducts(editorialProducts, { category: editorialCategory, status: editorialStatus, search: editorialSearch });
   const selectedEditorialProduct = editorialProducts.find((product) => product.id === selectedEditorialProductId) || null;
   const selectedIndex = selectedEditorialProduct ? filteredEditorialProducts.findIndex((product) => product.id === selectedEditorialProduct.id) : -1;
-  const nextPendingEditorialProduct = filteredEditorialProducts.find((product) => !(typeof product.editorial_description_draft === "string" && product.editorial_description_draft.trim())) || null;
+  const nextPendingEditorialProduct = filteredEditorialProducts.find((product) => !(typeof product.editorial_description_draft === "string" && product.editorial_description_draft.trim()) && !product.integrityAmbiguous) || null;
 
   async function submitCategoryDraft(event) {
     event.preventDefault();
@@ -501,24 +510,33 @@ export default function AdminCatalogDashboard() {
             <p className="rounded-2xl border border-dashed border-brand-ink/20 bg-white/70 px-5 py-10 text-center">No hay estructura de catálogo privada cargada.</p>
           ) : (
             <div className="grid gap-5">
-              <section aria-label="Avance de descripciones preliminares" className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm">
-                <h2 className="font-serif text-xl font-semibold">Avance editorial privado</h2>
-                <p className="mt-2" aria-live="polite">Descripciones preliminares: {editorialProgress.withDescription} de {editorialProgress.total}</p>
-                <p className="mt-1 text-sm text-brand-ink/70">Con descripción: {editorialProgress.withDescription} · Pendientes: {editorialProgress.pending}. Tener texto no significa que esté aprobado.</p>
-              </section>
+              {editorialIntegrity.isComplete ? (
+                <section aria-label="Avance de descripciones preliminares" className="rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm">
+                  <h2 className="font-serif text-xl font-semibold">Avance editorial privado</h2>
+                  <p className="mt-2" aria-live="polite">Descripciones preliminares: {editorialProgress.drafted} de {editorialIntegrity.expectedTotal}</p>
+                  <p className="mt-1 text-sm text-brand-ink/70">Con descripción: {editorialProgress.drafted} · Pendientes: {editorialProgress.pending}. Tener texto no significa que esté aprobado.</p>
+                </section>
+              ) : (
+                <section aria-label="Advertencia de integridad del catálogo" className="rounded-3xl border border-amber-700/30 bg-amber-50 p-5 text-amber-950" role="alert">
+                  <h2 className="font-semibold">No se puede confirmar el avance editorial</h2>
+                  <p className="mt-1 text-sm">La estructura privada no coincide de forma única con los {editorialIntegrity.expectedTotal} productos aprobados. Los borradores manuales no forman parte del recuento. Las coincidencias ambiguas no se pueden editar.</p>
+                  <p className="mt-2 text-sm">Productos únicos detectados: {editorialIntegrity.observedUniqueTotal} · Identificadores faltantes: {editorialIntegrity.missingIds.length} · Duplicados: {editorialIntegrity.duplicateIds.length}. No se modificó la persistencia.</p>
+                  <button className="mt-3 min-h-10 rounded-full border border-amber-900/30 px-4 font-semibold" onClick={() => { const next = hierarchyRetry + 1; setHierarchyState({ status: "loading", items: [], error: null }); setHierarchyRetry(next); }} type="button">Reintentar lectura</button>
+                </section>
+              )}
               <section aria-label="Filtros de la bandeja editorial" className="grid gap-4 rounded-3xl border border-brand-ink/10 bg-white p-5 shadow-sm sm:grid-cols-3">
                 <label className="grid gap-1 text-sm font-semibold">Categoría
-                  <select className="min-h-11 rounded-xl border border-brand-ink/20 bg-white px-3 font-normal" value={editorialCategory} onChange={(event) => { setEditorialCategory(event.target.value); clearEditorialSelection(); }}>
+                  <select className="min-h-11 rounded-xl border border-brand-ink/20 bg-white px-3 font-normal" value={editorialCategory} onChange={(event) => setEditorialCategory(event.target.value)}>
                     <option value="all">Todas</option><option value="Tortas">Tortas</option><option value="Postres">Postres</option><option value="Gelatinas">Gelatinas</option>
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm font-semibold">Estado editorial
-                  <select className="min-h-11 rounded-xl border border-brand-ink/20 bg-white px-3 font-normal" value={editorialStatus} onChange={(event) => { setEditorialStatus(event.target.value); clearEditorialSelection(); }}>
+                  <select className="min-h-11 rounded-xl border border-brand-ink/20 bg-white px-3 font-normal" value={editorialStatus} onChange={(event) => setEditorialStatus(event.target.value)}>
                     <option value="all">Todos los productos</option><option value="with-description">Con descripción preliminar</option><option value="pending">Pendientes de descripción</option>
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm font-semibold">Buscar por nombre
-                  <input className="min-h-11 rounded-xl border border-brand-ink/20 px-3 font-normal" type="search" value={editorialSearch} onChange={(event) => { setEditorialSearch(event.target.value); clearEditorialSelection(); }} />
+                  <input className="min-h-11 rounded-xl border border-brand-ink/20 px-3 font-normal" type="search" value={editorialSearch} onChange={(event) => setEditorialSearch(event.target.value)} />
                 </label>
               </section>
               {nextPendingEditorialProduct && <button className="button-primary min-h-11 justify-self-start px-5" type="button" onClick={() => { selectEditorialProduct(nextPendingEditorialProduct); editorialProductRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>Siguiente producto pendiente: {nextPendingEditorialProduct.name}</button>}
@@ -531,11 +549,13 @@ export default function AdminCatalogDashboard() {
                     <p className="font-semibold">{product.name}</p>
                     <p className="mt-1 text-xs text-brand-ink/70">{product.categoryName}{product.subcategoryName ? ` · ${product.subcategoryName}` : ""}</p>
                     <p className="mt-1 text-xs">{product.editorial_description_draft?.trim() ? "Con descripción preliminar · No aprobada" : "Pendiente de descripción"}</p>
-                    <button className="mt-3 min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold" type="button" aria-pressed={selectedEditorialProductId === product.id} onClick={() => selectEditorialProduct(product)}>{selectedEditorialProductId === product.id ? "Producto seleccionado" : "Seleccionar producto"}</button>
+                    <button className="mt-3 min-h-10 rounded-full border border-brand-ink/20 px-4 font-semibold disabled:opacity-50" type="button" disabled={editorialBusy || product.integrityAmbiguous} aria-pressed={selectedEditorialProductId === product.id} onClick={() => selectEditorialProduct(product)}>{product.integrityAmbiguous ? "Coincidencia ambigua · no editable" : selectedEditorialProductId === product.id ? "Producto seleccionado" : "Seleccionar producto"}</button>
                   </li>)}
                 </ul>
               )}
-              {selectedEditorialProduct && filteredEditorialProducts.some((product) => product.id === selectedEditorialProduct.id) && <section className="scroll-mt-6 rounded-3xl border-2 border-brand-pink bg-white p-5 shadow-sm" aria-labelledby="editorial-editor-title" ref={editorialProductRef}>
+              {selectedEditorialProduct?.integrityAmbiguous && <p className="rounded-2xl border border-amber-700/30 bg-amber-50 p-4 text-sm text-amber-950" role="alert">La selección abierta ({selectedEditorialProduct.name}) ahora tiene una coincidencia ambigua. El texto del editor se conserva, pero la edición queda bloqueada hasta corregir la integridad del catálogo.</p>}
+              {hierarchyState.status === "success" && selectedEditorialProductId && !selectedEditorialProduct && <p className="rounded-2xl border border-amber-700/30 bg-amber-50 p-4 text-sm text-amber-950" role="alert">El producto seleccionado ya no aparece en el catálogo actualizado. El texto local del formulario se conserva; no se descartó. Elige otro producto para continuar.</p>}
+              {selectedEditorialProduct && !selectedEditorialProduct.integrityAmbiguous && <section className="scroll-mt-6 rounded-3xl border-2 border-brand-pink bg-white p-5 shadow-sm" aria-labelledby="editorial-editor-title" ref={editorialProductRef}>
                 <h2 className="font-serif text-2xl font-semibold" id="editorial-editor-title">Editar descripción preliminar</h2>
                 <p className="mt-1 font-semibold">{selectedEditorialProduct.name}</p>
                 <p className="mt-1 text-sm text-brand-ink/70">Clasificación privada · {selectedEditorialProduct.categoryName}{selectedEditorialProduct.subcategoryName ? ` / ${selectedEditorialProduct.subcategoryName}` : ""}</p>
