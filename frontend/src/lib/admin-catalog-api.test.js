@@ -200,6 +200,12 @@ test("obtiene y valida jerarquía privada con opciones y presentaciones allowlis
       portion_counts_are_estimates: true, portion_notice: "Porciones estimadas; no constituyen garantía.", special_dimensions_status: null,
     }] }],
   }];
+  const dessertPresentations = [
+    { type: "units", quantity_units: 6 },
+    { type: "weight", weight_grams: 500 },
+    { type: "round", diameter_cm: 24, portions_min: 25, portions_max: 30 },
+    { type: "special", name: "Pequeño", portions_min: 6, portions_max: 8 },
+  ];
   let call;
   await withMockedFetch(async (url, options) => {
     call = { url: String(url), options };
@@ -213,10 +219,21 @@ test("obtiene y valida jerarquía privada con opciones y presentaciones allowlis
   await withMockedFetch(async () => Response.json([{ ...payload[0], status: "published" }]), async () => {
     await assert.rejects(getAdminDraftHierarchy(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
   });
+  const validMultiTypePayload = structuredClone(payload);
+  validMultiTypePayload[0].subcategories[0].products[0].presentations = dessertPresentations;
+  await withMockedFetch(async () => Response.json(validMultiTypePayload), async () => {
+    assert.deepEqual(await getAdminDraftHierarchy(), validMultiTypePayload);
+  });
   for (const invalidPresentation of [
     { type: "round", diameter_cm: 15, portions_min: 10, portions_max: 9 },
     { type: "round", diameter_cm: 15, portions_min: 10, portions_max: 14, name: "Inesperado" },
     { type: "unknown", name: "Grande", portions_min: 1, portions_max: 2 },
+    { type: "units", quantity_units: 6, portions_min: 2, portions_max: 3 },
+    { type: "units", quantity_units: 0 },
+    { type: "weight", weight_grams: 500, diameter_cm: 20 },
+    { type: "weight", weight_grams: -1 },
+    { type: "special", name: "", portions_min: 1, portions_max: 2 },
+    { type: "round", diameter_cm: 15, portions_min: 10, portions_max: 14, extra: true },
   ]) {
     const invalidPayload = structuredClone(payload);
     invalidPayload[0].subcategories[0].products[0].presentations = [invalidPresentation];
@@ -224,6 +241,15 @@ test("obtiene y valida jerarquía privada con opciones y presentaciones allowlis
       await assert.rejects(getAdminDraftHierarchy(), (error) => error instanceof AdminCatalogApiError && error.kind === "invalid-payload");
     });
   }
+  const noPortionClaim = structuredClone(payload);
+  noPortionClaim[0].subcategories[0].products[0].presentations = [
+    { type: "units", quantity_units: 6 }, { type: "weight", weight_grams: 500 },
+  ];
+  noPortionClaim[0].subcategories[0].products[0].portion_counts_are_estimates = false;
+  noPortionClaim[0].subcategories[0].products[0].portion_notice = null;
+  await withMockedFetch(async () => Response.json(noPortionClaim), async () => {
+    assert.deepEqual(await getAdminDraftHierarchy(), noPortionClaim);
+  });
 });
 
 test("guarda descripción editorial solo mediante PATCH privado y valida el resultado", async () => {
@@ -241,6 +267,15 @@ test("guarda descripción editorial solo mediante PATCH privado y valida el resu
   assert.equal(call.options.headers["X-CSRF-Token"], "csrf-token");
   assert.deepEqual(JSON.parse(call.options.body), { editorial_description_draft: "Texto preliminar" });
   await assert.rejects(updateAdminEditorialDescription("id", "x".repeat(1001), "csrf"), TypeError);
+});
+
+test("el panel separa porciones estimadas de unidades y pesos", async () => {
+  const source = await import("node:fs/promises").then(({ readFile }) => readFile(new URL("../components/admin-catalog-dashboard.js", import.meta.url), "utf8"));
+  assert.match(source, /portion_counts_are_estimates &&/);
+  assert.match(source, /Paquete/);
+  assert.match(source, /weight_grams \/ 1000/);
+  assert.match(source, /Diámetro \$\{presentation\.diameter_cm\} cm/);
+  assert.match(source, /presentation\.name/);
 });
 
 test("gestiona una foto principal con cookie, CSRF, no-store y contenido binario autenticado", async () => {

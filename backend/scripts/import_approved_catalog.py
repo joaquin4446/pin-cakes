@@ -17,6 +17,7 @@ from app.core.config import Settings, validate_pin_cakes_catalog_import_configur
 
 MANIFEST_PATH = Path(__file__).resolve().parents[2] / "specs" / "PIN_CAKES_CATALOG_V1.json"
 PRESENTATIONS_PATH = Path(__file__).resolve().parents[2] / "specs" / "PIN_CAKES_CAKE_PRESENTATIONS_V1.json"
+DESSERT_PRESENTATIONS_PATH = Path(__file__).resolve().parents[2] / "specs" / "PIN_CAKES_DESSERT_GELATIN_PRESENTATIONS_V1.json"
 COLLECTIONS = ("catalog_category_drafts", "catalog_subcategory_drafts", "catalog_product_drafts")
 
 
@@ -36,7 +37,17 @@ def load_presentations(path: Path = PRESENTATIONS_PATH) -> dict[str, Any]:
         return json.load(source)
 
 
-def validate_presentations(manifest: dict[str, Any], definition: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def load_dessert_presentations(path: Path = DESSERT_PRESENTATIONS_PATH) -> dict[str, Any]:
+    """Load the separately versioned private dessert and gelatin definition."""
+    with path.open(encoding="utf-8-sig") as source:
+        return json.load(source)
+
+
+def validate_presentations(
+    manifest: dict[str, Any],
+    definition: dict[str, Any],
+    dessert_definition: dict[str, Any] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     """Expand only explicitly authorized products and reject ambiguous definitions."""
     if (definition.get("version") != 1 or definition.get("publication_authorized") is not False
             or definition.get("sales_authorized") is not False
@@ -86,6 +97,62 @@ def validate_presentations(manifest: dict[str, Any], definition: dict[str, Any])
         for source_id in round_ids
     }
     presentations[special_id] = [{"type": "special", **item} for item in special_items]
+
+    if dessert_definition is not None:
+        expected_dessert_products = {
+            "product-galletas-new-york": [
+                {"type": "units", "quantity_units": 6},
+                {"type": "units", "quantity_units": 12},
+                {"type": "units", "quantity_units": 24},
+            ],
+            "product-pasta-seca": [
+                {"type": "weight", "weight_grams": 500},
+                {"type": "weight", "weight_grams": 1000},
+                {"type": "weight", "weight_grams": 2000},
+            ],
+            "product-quesillo": [
+                {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+                {"type": "round", "diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+                {"type": "round", "diameter_cm": 20, "portions_min": 18, "portions_max": 20},
+                {"type": "round", "diameter_cm": 24, "portions_min": 25, "portions_max": 30},
+            ],
+            "product-tartaleta-de-frutas": [
+                {"type": "units", "quantity_units": 6},
+                {"type": "units", "quantity_units": 12},
+                {"type": "units", "quantity_units": 24},
+            ],
+        }
+        gelatin_sizes = [
+            {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+            {"type": "round", "diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+            {"type": "round", "diameter_cm": 20, "portions_min": 18, "portions_max": 20},
+        ]
+        for source_id in (
+            "product-gelatina-mosaico", "product-gelatina-arcoiris", "product-gelatina-sencilla"
+        ):
+            expected_dessert_products[source_id] = gelatin_sizes
+        expected_maximums = {
+            "product-quesillo": 24,
+            "product-gelatina-mosaico": 22,
+            "product-gelatina-arcoiris": 22,
+            "product-gelatina-sencilla": 22,
+        }
+        actual_dessert_ids = set(dessert_definition.get("products", {}))
+        if (
+            dessert_definition.get("version") != 1
+            or dessert_definition.get("status") != "approved_private_definition"
+            or dessert_definition.get("publication_authorized") is not False
+            or dessert_definition.get("sales_authorized") is not False
+            or dessert_definition.get("commercial_availability_authorized") is not False
+            or dessert_definition.get("prices_authorized") is not False
+            or dessert_definition.get("maximum_authorized_diameter_cm") != expected_maximums
+            or dessert_definition.get("products") != expected_dessert_products
+            or actual_dessert_ids != set(expected_dessert_products)
+            or not set(expected_dessert_products).issubset(products)
+            or set(expected_dessert_products) & set(presentations)
+        ):
+            raise CatalogImportConflict("private dessert/gelatin presentation definition is invalid")
+        presentations.update(expected_dessert_products)
     groups = definition.get("option_groups")
     expected_group_ids = {"product-vainilla", "product-chocolate", "product-marmoleada"}
     if not isinstance(groups, dict) or set(groups) != expected_group_ids:
@@ -103,12 +170,17 @@ def validate_presentations(manifest: dict[str, Any], definition: dict[str, Any])
     return presentations
 
 
-def expected_records(manifest: dict[str, Any], presentation_definition: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
+def expected_records(
+    manifest: dict[str, Any],
+    presentation_definition: dict[str, Any] | None = None,
+    dessert_presentation_definition: dict[str, Any] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     categories: list[dict[str, Any]] = []
     subcategories: list[dict[str, Any]] = []
     products: list[dict[str, Any]] = []
     definition = presentation_definition or load_presentations()
-    presentations = validate_presentations(manifest, definition)
+    dessert_definition = dessert_presentation_definition or load_dessert_presentations()
+    presentations = validate_presentations(manifest, definition, dessert_definition)
 
     def product_record(product: dict[str, Any], **relations: Any) -> dict[str, Any]:
         effective = {
@@ -156,11 +228,19 @@ def _same_expected(current: dict[str, Any], expected: dict[str, Any]) -> bool:
     return all(current.get(key) == value for key, value in expected.items())
 
 
-async def import_catalog(database: Any, manifest: dict[str, Any], *, apply: bool = False, presentation_definition: dict[str, Any] | None = None) -> dict[str, int]:
+async def import_catalog(
+    database: Any,
+    manifest: dict[str, Any],
+    *,
+    apply: bool = False,
+    presentation_definition: dict[str, Any] | None = None,
+    dessert_presentation_definition: dict[str, Any] | None = None,
+) -> dict[str, int]:
     """Preflight all source records, then create only owned records without overwriting."""
     presentation_definition = presentation_definition or load_presentations()
-    validate_presentations(manifest, presentation_definition)
-    records = expected_records(manifest, presentation_definition)
+    dessert_presentation_definition = dessert_presentation_definition or load_dessert_presentations()
+    validate_presentations(manifest, presentation_definition, dessert_presentation_definition)
+    records = expected_records(manifest, presentation_definition, dessert_presentation_definition)
     legacy_option_groups = {
         product["id"]: product.get("option_groups", [])
         for category in manifest["categories"]
@@ -458,7 +538,13 @@ async def run(*, apply: bool) -> None:
         serverSelectionTimeoutMS=settings.mongodb_timeout_ms,
     )
     try:
-        result = await import_catalog(client[settings.resolved_mongodb_database], load_manifest(), apply=apply, presentation_definition=load_presentations())
+        result = await import_catalog(
+            client[settings.resolved_mongodb_database],
+            load_manifest(),
+            apply=apply,
+            presentation_definition=load_presentations(),
+            dessert_presentation_definition=load_dessert_presentations(),
+        )
         print(("Applied" if apply else "Dry run") + ": " + json.dumps(result, sort_keys=True))
     finally:
         await client.close()

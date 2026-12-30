@@ -24,6 +24,7 @@ from scripts.manage_catalog_validation_admin import build_admin_user, validate_o
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / "specs" / "PIN_CAKES_CATALOG_V1.json"
 PRESENTATIONS_PATH = ROOT / "specs" / "PIN_CAKES_CAKE_PRESENTATIONS_V1.json"
+DESSERT_PRESENTATIONS_PATH = ROOT / "specs" / "PIN_CAKES_DESSERT_GELATIN_PRESENTATIONS_V1.json"
 
 
 def matches_query(document: dict[str, Any], query: dict[str, Any]) -> bool:
@@ -108,6 +109,10 @@ def presentation_definition() -> dict[str, Any]:
     return json.loads(PRESENTATIONS_PATH.read_text(encoding="utf-8"))
 
 
+def dessert_presentation_definition() -> dict[str, Any]:
+    return json.loads(DESSERT_PRESENTATIONS_PATH.read_text(encoding="utf-8"))
+
+
 def test_manifest_matches_exact_approved_inventory_and_option_scope() -> None:
     source = manifest()
     categories = source["categories"]
@@ -160,8 +165,13 @@ def test_import_is_read_only_by_default_then_idempotent_and_private() -> None:
         {"type": "special", "name": "Mediano", "portions_min": 8, "portions_max": 10},
         {"type": "special", "name": "Grande", "portions_min": 12, "portions_max": 15},
     ]
-    assert "presentations" not in next(item for item in product_docs if item["source_id"] == "product-galletas-new-york")
-    assert next(item for item in product_docs if item["source_id"] == "product-galletas-new-york")["option_groups"][0]["options"] == ["Pistacho", "Chocolate blanco", "Chocolate negro"]
+    cookies = next(item for item in product_docs if item["source_id"] == "product-galletas-new-york")
+    assert cookies["presentations"] == [
+        {"type": "units", "quantity_units": 6},
+        {"type": "units", "quantity_units": 12},
+        {"type": "units", "quantity_units": 24},
+    ]
+    assert cookies["option_groups"][0]["options"] == ["Pistacho", "Chocolate blanco", "Chocolate negro"]
     vanilla["editorial_description_draft"] = "Texto editorial de prueba"
     categories = database["catalog_category_drafts"].documents
     assert {item["normalized_name"] for item in categories} == {"tortas", "postres", "gelatinas"}
@@ -207,8 +217,8 @@ def test_presentation_definition_is_exact_and_private() -> None:
     source = manifest()
     original = json.loads(json.dumps(source))
     definition = presentation_definition()
-    expanded = validate_presentations(source, definition)
-    assert len(expanded) == 11
+    expanded = validate_presentations(source, definition, dessert_presentation_definition())
+    assert len(expanded) == 18
     assert len([item for item in expanded if len(expanded[item]) == 6]) == 10
     assert source == original
     assert definition["publication_authorized"] is False
@@ -220,6 +230,83 @@ def test_presentation_definition_is_exact_and_private() -> None:
     ):
         with pytest.raises(CatalogImportConflict):
             validate_presentations(source, invalid)
+
+
+def test_dessert_presentation_definition_has_exact_products_and_shapes() -> None:
+    expanded = validate_presentations(manifest(), presentation_definition(), dessert_presentation_definition())
+    dessert_ids = {
+        "product-galletas-new-york", "product-pasta-seca", "product-quesillo",
+        "product-tartaleta-de-frutas", "product-gelatina-mosaico",
+        "product-gelatina-arcoiris", "product-gelatina-sencilla",
+    }
+    assert dessert_ids.issubset(expanded)
+    assert len(expanded["product-galletas-new-york"]) == 3
+    assert expanded["product-pasta-seca"] == [
+        {"type": "weight", "weight_grams": 500},
+        {"type": "weight", "weight_grams": 1000},
+        {"type": "weight", "weight_grams": 2000},
+    ]
+    assert [item["diameter_cm"] for item in expanded["product-quesillo"]] == [15, 18, 20, 24]
+    assert len(expanded["product-tartaleta-de-frutas"]) == 3
+    for source_id in ("product-gelatina-mosaico", "product-gelatina-arcoiris", "product-gelatina-sencilla"):
+        assert [item["diameter_cm"] for item in expanded[source_id]] == [15, 18, 20]
+    assert all("portions_min" not in item and "portions_max" not in item
+               for source_id in ("product-galletas-new-york", "product-pasta-seca", "product-tartaleta-de-frutas")
+               for item in expanded[source_id])
+    assert all(item["diameter_cm"] <= 24 for item in expanded["product-quesillo"])
+    assert all(item["diameter_cm"] <= 22 for source_id in dessert_ids - {"product-quesillo"}
+               for item in expanded[source_id] if item["type"] == "round")
+
+
+def test_dessert_definition_rejects_unauthorized_shapes_or_ids() -> None:
+    definition = dessert_presentation_definition()
+    for invalid in (
+        {**definition, "publication_authorized": True},
+        {**definition, "sales_authorized": True},
+        {**definition, "prices_authorized": True},
+        {**definition, "maximum_authorized_diameter_cm": {**definition["maximum_authorized_diameter_cm"], "product-gelatina-sencilla": 30}},
+        {**definition, "products": {**definition["products"], "product-gelatina-sencilla": [*definition["products"]["product-gelatina-sencilla"], {"type": "round", "diameter_cm": 24, "portions_min": 25, "portions_max": 30}]}},
+        {**definition, "products": {**definition["products"], "product-extra": []}},
+        {**definition, "products": {**definition["products"], "product-pasta-seca": [{"type": "weight", "weight_grams": 500, "portions_min": 2}]}},
+    ):
+        with pytest.raises(CatalogImportConflict):
+            validate_presentations(manifest(), presentation_definition(), invalid)
+
+
+def test_dessert_migration_is_dry_run_idempotent_and_conflict_safe() -> None:
+    database = FakeDatabase()
+    asyncio.run(import_catalog(database, manifest(), apply=True))
+    products = database["catalog_product_drafts"].documents
+    for product in products:
+        product.pop("presentations", None)
+    cookies = next(item for item in products if item["source_id"] == "product-galletas-new-york")
+    editorial = "Texto que debe preservarse"
+    cookies["editorial_description_draft"] = editorial
+    original_options = json.loads(json.dumps(cookies["option_groups"]))
+
+    dry_run = asyncio.run(import_catalog(database, manifest(), apply=False))
+    assert dry_run["products_to_insert"] == 0
+    assert "presentations" not in cookies
+
+    applied = asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert applied["products_inserted"] == 0
+    assert cookies["presentations"] == [
+        {"type": "units", "quantity_units": 6},
+        {"type": "units", "quantity_units": 12},
+        {"type": "units", "quantity_units": 24},
+    ]
+    assert cookies["editorial_description_draft"] == editorial
+    assert cookies["option_groups"] == original_options
+    snapshots = {item["source_id"]: item.copy() for item in products}
+    repeated = asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert repeated["products_inserted"] == 0
+    assert all(item["updated_at"] == snapshots[item["source_id"]].get("updated_at") for item in products)
+
+    pasta = next(item for item in products if item["source_id"] == "product-pasta-seca")
+    pasta["presentations"] = [{"type": "weight", "weight_grams": 999}]
+    with pytest.raises(CatalogImportConflict, match="source ID conflict"):
+        asyncio.run(import_catalog(database, manifest(), apply=True))
+    assert pasta["presentations"] == [{"type": "weight", "weight_grams": 999}]
 
 
 def test_existing_private_catalog_migrates_only_approved_additions() -> None:

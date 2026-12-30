@@ -446,6 +446,11 @@ def test_private_hierarchy_endpoint_is_allowlisted_and_admin_gated() -> None:
     assert product_view["presentations"][0]["diameter_cm"] == 15
     assert product_view["portion_counts_are_estimates"] is True
     assert product_view["portion_notice"] == "Porciones estimadas; no constituyen garantía."
+    product["presentations"] = [{"type": "units", "quantity_units": 6}]
+    units_response = admin.get("/api/admin/catalog/draft-hierarchy").json()
+    units_view = units_response[0]["subcategories"][0]["products"][0]
+    assert units_view["portion_counts_are_estimates"] is False
+    assert units_view["portion_notice"] is None
     assert tree[0]["subcategories"][0]["products"][0]["editorial_description_draft"] is None
     assert "internal_note" not in response.text
     assert forbidden.status_code == 403

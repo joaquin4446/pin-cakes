@@ -101,6 +101,13 @@ python -m scripts.import_approved_catalog --apply
 - Conteo del manifiesto: 3 categorías, 2 subcategorías y 18 productos; no incluye precios, inventario, disponibilidad, imágenes ni datos para pedidos. Cuatro productos poseen grupos de opciones aprobados, en el ámbito exacto declarado por el manifiesto.
 - La validación automatizada de la etapa 8C.3 usa dobles para dry-run, conteos, idempotencia, conflictos y aislamiento; la importación real documentada en 8C.4 es evidencia separada de persistencia Mongo.
 
+## Presentaciones privadas de tortas, postres y gelatinas (Etapas 8F.1–8F.3)
+- `specs/PIN_CAKES_CAKE_PRESENTATIONS_V1.json` define las presentaciones de diez tortas redondas y Brazo gitano; `specs/PIN_CAKES_DESSERT_GELATIN_PRESENTATIONS_V1.json` agrega exactamente siete productos. Ambos archivos están versionados independientemente del manifiesto del catálogo y se validan juntos por `scripts/import_approved_catalog.py`.
+- La jerarquía ADMIN serializa variantes estrictas: `round` (diámetro y rango estimado), `special` (nombre y rango estimado), `units` (cantidad entera positiva) y `weight` (gramos enteros positivos). Unidades y pesos no exponen rangos o avisos de porciones. Propiedades extra, formas mezcladas y rangos inválidos son rechazados.
+- El importador conserva el dry-run predeterminado. Preflight compara todas las colecciones privadas y solo permite incorporar `presentations` cuando el campo no existe; un valor existente diferente genera conflicto, y un valor igual es idempotente. Preserva editorial y opciones existentes; Galletas New York conserva Pistacho, Chocolate blanco y Chocolate negro.
+- Los máximos permitidos son 24 cm para Quesillo y 22 cm para cada gelatina; no obstante, las gelatinas definidas ahora son solo 15/18/20 cm. Las presentaciones unitarias no infieren tamaño de pieza ni relleno.
+- La definición declara publicación, ventas, disponibilidad comercial y precios no autorizados. `products` y `categories` no son colecciones destino. 8F.2 ya validó en Mongo real las once presentaciones de tortas; 8F.3 implementa la validación y automatización de las siete restantes, pero **no ejecuta `--apply` real**. Su persistencia real y la comprobación visual autenticada se reservan para 8F.4. Los tests fake no se reportan como evidencia Mongo/UI.
+
 ## Validación local del catálogo aprobado (Etapa 8C.4)
 
 8C.3 se integró en `main` por fast-forward (base `99a869128c3d216ea3568f87624296c866d8c877`). La rama de validación `feature/private-catalog-live-validation-8c4` añadió guardas/configuración de validación local, claves `normalized_name` compatibles con el CRUD de categorías y un helper acotado para preparar/limpiar un ADMIN sintético. No se alteran `.env` ni el manifiesto aprobado.

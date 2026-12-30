@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 
 class AdminDraftOptionGroup(BaseModel):
@@ -10,24 +10,54 @@ class AdminDraftOptionGroup(BaseModel):
     options: list[str]
 
 
-class AdminDraftPresentation(BaseModel):
+class AdminRoundPresentation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    type: Literal["round", "special"]
-    diameter_cm: int | None = None
-    name: str | None = None
-    portions_min: int
-    portions_max: int
+    type: Literal["round"]
+    diameter_cm: StrictInt = Field(gt=0)
+    portions_min: StrictInt = Field(ge=1)
+    portions_max: StrictInt = Field(ge=1)
 
     @model_validator(mode="after")
-    def validate_shape(self) -> "AdminDraftPresentation":
-        if self.portions_min < 1 or self.portions_max < self.portions_min:
+    def validate_portions(self) -> "AdminRoundPresentation":
+        if self.portions_max < self.portions_min:
             raise ValueError("Invalid estimated portion range")
-        if self.type == "round" and (self.diameter_cm is None or self.name is not None):
-            raise ValueError("Round presentations require only a diameter")
-        if self.type == "special" and (self.name is None or self.diameter_cm is not None):
-            raise ValueError("Special presentations require only a name")
         return self
+
+
+class AdminSpecialPresentation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["special"]
+    name: str = Field(min_length=1)
+    portions_min: StrictInt = Field(ge=1)
+    portions_max: StrictInt = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_portions(self) -> "AdminSpecialPresentation":
+        if self.portions_max < self.portions_min:
+            raise ValueError("Invalid estimated portion range")
+        return self
+
+
+class AdminUnitsPresentation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["units"]
+    quantity_units: StrictInt = Field(gt=0)
+
+
+class AdminWeightPresentation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["weight"]
+    weight_grams: StrictInt = Field(gt=0)
+
+
+AdminDraftPresentation = Annotated[
+    AdminRoundPresentation | AdminSpecialPresentation | AdminUnitsPresentation | AdminWeightPresentation,
+    Field(discriminator="type"),
+]
 
 
 class AdminDraftProductNode(BaseModel):

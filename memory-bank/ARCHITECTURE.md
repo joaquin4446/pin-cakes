@@ -1,11 +1,18 @@
 # Arquitectura propuesta
 
-## Presentaciones privadas de tortas — Etapa 8F.1 (implementada en rama)
+## Presentaciones privadas de tortas — Etapas 8F.1/8F.2
 - La definición aprobada está aislada en `specs/PIN_CAKES_CAKE_PRESENTATIONS_V1.json`; el manifiesto base V1 de inventario no se edita. El importador aplica una lista exacta de 10 tortas redondas + Brazo gitano, con rangos de porciones estimados, al conjunto privado `catalog_product_drafts`.
 - Los grupos de rellenos/coberturas se actualizan únicamente en Vainilla, Chocolate y Marmoleada. El importador solo permite reemplazo si el valor previo coincide exactamente con los grupos originales declarados en el manifiesto; los campos privados discrepantes producen conflicto. No cambia Galletas New York ni otros productos.
 - La jerarquía ADMIN modela presentaciones por separado de `option_groups`, con porciones no garantizadas, estado privado/no publicado/no comercial y dimensiones del Brazo gitano pendientes. No se agregan a API pública, mutaciones manuales ni colecciones `products`/`categories`.
-- No hay precio, peso, altura, dimensiones físicas inferidas, variantes comerciales, pedidos reales ni activación de venta/publicación.
-- La escritura real en MongoDB y la inspección visual autenticada de la nueva sección ADMIN no se han verificado aún; las pruebas existentes usan dobles/contratos.
+- No hay precio, altura, dimensiones físicas inferidas, variantes comerciales, pedidos reales ni activación de venta/publicación.
+- La rama 8F.2 verificó persistencia local y vista autenticada para las once tortas; esa evidencia está registrada en `memory-bank/PROGRESS.md`.
+
+## Presentaciones privadas de postres y gelatinas — Etapa 8F.3
+- `specs/PIN_CAKES_DESSERT_GELATIN_PRESENTATIONS_V1.json` agrega siete IDs, separado de ambos manifests base. Define unidades para Galletas New York y Tartaleta de frutas; gramos para Pasta seca; diámetros/rangos de porciones para Quesillo y tres gelatinas.
+- El schema Pydantic y el validador frontend usan variantes discriminadas y allowlists estrictas: `units`/`weight` no aceptan porciones; `round` y `special` sí conservan rangos. El serializador solo declara estimaciones cuando todas las presentaciones contienen rangos.
+- Quesillo no excede 24 cm; las gelatinas no exceden 22 cm y la selección actualmente definida es 15/18/20 cm. No se infieren opciones, dimensiones unitarias ni tamaños adicionales.
+- El importador valida ambas definiciones y conserva preflight, migración exclusivamente para `presentations` ausente, idempotencia sin escritura para iguales y conflicto ante contenido distinto. Grupos previos, texto editorial y otros campos no poseídos se preservan.
+- Especificación, código y pruebas automatizadas no equivalen a aplicación real. En 8F.3 no se ejecuta `--apply`; persistencia real de los siete y validación visual autenticada ADMIN se reservan para 8F.4. No se habilitan precios, disponibilidad comercial, publicación, ventas ni pedidos.
 
 ## Catálogo privado aprobado — Etapa 8C.3
 - `specs/PIN_CAKES_CATALOG_V1.json` es la fuente controlada para el inventario inicial aprobado (3 categorías, 2 subcategorías, 18 productos; cuatro productos configurables). El importador carga metadata declarada a `catalog_category_drafts`, `catalog_subcategory_drafts` y `catalog_product_drafts`.

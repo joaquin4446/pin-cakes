@@ -45,6 +45,14 @@
 - Verificación final repetida en Mongo tras cleanup: los conteos privados y las 11 presentaciones permanecieron intactos; 18/18 `source_id` únicos; públicos 0/0; usuario sintético y sesiones asociadas 0. El fingerprint público vacío usado antes del apply se mantuvo como evidencia de la inspección previa; en el pase final se volvieron a contar las colecciones públicas (sin volver a calcular un hash).
 - Los pedidos TEST permanecieron deshabilitados. No se atribuye al logout el cierre de sesión: la sesión quedó invalidada por cleanup selectivo. Rama de validación dedicada; no integrar a `main` sin indicación expresa.
 
+### Presentaciones privadas de postres y gelatinas — Etapa 8F.3
+- Base de trabajo preparada de forma segura: `main` se adelantó por fast-forward a `fa1456c7379aaed25d98c2e8a4a31979d91636d6` (8F.2), se publicó y se creó `feature/private-dessert-gelatin-presentations-8f3` desde ese commit. Los JSON `PIN_CAKES_CATALOG_V1.json` y `PIN_CAKES_CAKE_PRESENTATIONS_V1.json` no se editan.
+- La nueva definición versionada privada `PIN_CAKES_DESSERT_GELATIN_PRESENTATIONS_V1.json` cubre exactamente los siete productos no torta solicitados. Galletas y tartaletas usan 6/12/24 unidades; Pasta seca usa 500/1000/2000 g; Quesillo define 15/18/20/24 cm; las tres gelatinas definen 15/18/20 cm. Los rangos aprobados solo aparecen en entradas redondas.
+- Schema/API/dashboard aceptan unidades, peso, round y special con validación estricta; porciones y notice solo corresponden a tipos que incluyen rangos. La UI muestra paquete para Galletas, unidades para Tartaleta, g/kg para Pasta seca y conserva diámetros y etiquetas Brazo gitano.
+- El importador valida identidad exacta, alcance privado y valores de ambas definiciones, y conserva reglas de dry-run, preflight, migración solo ante campo `presentations` ausente, idempotencia, conflictos y preservación de option_groups/editorial. Las pruebas usan dobles y no ejecutan `--apply`.
+- No se aplicó importación nueva en Mongo real, no hubo comprobación visual autenticada, ni se integró 8F.3 a `main`. Persistencia de los siete productos y revisión visual ADMIN permanecen explícitamente pendientes para 8F.4. No se agregan precios ni se autoriza disponibilidad comercial, publicación, venta o pedidos reales.
+- Validaciones, auditoría final, commit `feat: add private dessert and gelatin presentations`, push y verificación remota de la rama 8F.3 pendientes al cierre de esta nota.
+
 ### Etapa 8E.2 — guardado explícito de foto y draft obligatorio
 - Rama `feature/private-photo-validation-8e2`, basada en el commit `a1baa16662b38e4e7d62df4c56ac9cc49b4881a7` sincronizado en la rama base al iniciar esta etapa.
 - Frontend: seleccionar JPEG/PNG/WebP solo presenta un Blob URL local; «Guardar fotografía» es el único disparador de upload. Cancelar/reemplazar libera la URL temporal. PUT fallido conserva selección y foto guardada previa; el control de borrado se bloquea durante selección/carga.

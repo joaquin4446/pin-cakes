@@ -680,12 +680,12 @@ export default function AdminCatalogDashboard() {
                 {selectedEditorialProduct.aliases?.length > 0 && <p className="mt-2 text-sm"><strong>Alias aprobado (solo lectura):</strong> {selectedEditorialProduct.aliases.join(", ")}</p>}
                 {selectedEditorialProduct.description && <p className="mt-3 rounded-xl bg-brand-cream/50 p-3 text-sm"><strong>Descripción original aprobada (solo lectura):</strong> {selectedEditorialProduct.description}</p>}
                 {(selectedEditorialProduct.option_groups || []).map((group) => <p className="mt-2 text-sm" key={group.name}><strong>{group.name} aprobados (solo lectura):</strong> {group.options.join(", ")}</p>)}
-                {selectedEditorialProduct.presentations?.length > 0 && <section className="mt-4 rounded-2xl border border-brand-ink/15 bg-brand-cream/30 p-4" aria-label="Presentaciones aprobadas, estimadas y privadas">
+                {selectedEditorialProduct.presentations?.length > 0 && <section className="mt-4 rounded-2xl border border-brand-ink/15 bg-brand-cream/30 p-4" aria-label="Presentaciones aprobadas y privadas">
                   <h3 className="font-semibold">Presentaciones aprobadas · Definición privada · No publicada · No comercial</h3>
-                  <p className="mt-1 text-sm">{selectedEditorialProduct.portion_notice || "Porciones estimadas; no constituyen garantía."}</p>
+                  {selectedEditorialProduct.portion_counts_are_estimates && <p className="mt-1 text-sm">{selectedEditorialProduct.portion_notice || "Porciones estimadas; no constituyen garantía."}</p>}
                   <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                    {selectedEditorialProduct.presentations.map((presentation) => <li key={`${presentation.type}-${presentation.diameter_cm ?? presentation.name}`}>
-                      {presentation.type === "round" ? `Diámetro ${presentation.diameter_cm} cm` : presentation.name}: {presentation.portions_min}–{presentation.portions_max} porciones estimadas
+                    {selectedEditorialProduct.presentations.map((presentation) => <li key={`${presentation.type}-${presentation.diameter_cm ?? presentation.name ?? presentation.quantity_units ?? presentation.weight_grams}`}>
+                      {presentation.type === "round" ? `Diámetro ${presentation.diameter_cm} cm: ${presentation.portions_min}–${presentation.portions_max} porciones estimadas` : presentation.type === "special" ? `${presentation.name}: ${presentation.portions_min}–${presentation.portions_max} porciones estimadas` : presentation.type === "weight" ? `${presentation.weight_grams >= 1000 ? `${presentation.weight_grams / 1000} kg` : `${presentation.weight_grams} g`}` : `${selectedEditorialProduct.source_id === "product-galletas-new-york" ? "Paquete" : "Presentación"} de ${presentation.quantity_units} ${presentation.quantity_units === 1 ? "unidad" : "unidades"}`}
                     </li>)}
                   </ul>
                   {selectedEditorialProduct.special_dimensions_status === "pending" && <p className="mt-2 text-sm font-semibold">Dimensiones físicas del Brazo gitano pendientes.</p>}

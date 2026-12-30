@@ -30,6 +30,13 @@ async def get_private_catalog_hierarchy(database: AsyncDatabase) -> list[dict[st
         subcategories_by_category.setdefault(subcategory["category_draft_id"], []).append(subcategory)
 
     def product_view(item: dict[str, Any]) -> dict[str, Any]:
+        presentations = item.get("presentations", [])
+        has_portion_estimates = bool(presentations) and all(
+            presentation.get("type") in {"round", "special"}
+            and isinstance(presentation.get("portions_min"), int)
+            and isinstance(presentation.get("portions_max"), int)
+            for presentation in presentations
+        )
         return {
             "id": str(item["_id"]),
             "name": item["name"],
@@ -38,9 +45,9 @@ async def get_private_catalog_hierarchy(database: AsyncDatabase) -> list[dict[st
             "editorial_description_draft": item.get("editorial_description_draft"),
             "aliases": item.get("aliases", []),
             "option_groups": item.get("option_groups", []),
-            "presentations": item.get("presentations", []),
-            "portion_counts_are_estimates": bool(item.get("presentations")),
-            "portion_notice": "Porciones estimadas; no constituyen garantía." if item.get("presentations") else None,
+            "presentations": presentations,
+            "portion_counts_are_estimates": has_portion_estimates,
+            "portion_notice": "Porciones estimadas; no constituyen garantía." if has_portion_estimates else None,
             "special_dimensions_status": "pending" if item.get("source_id") == "product-brazo-gitano" else None,
             "status": "draft",
         }

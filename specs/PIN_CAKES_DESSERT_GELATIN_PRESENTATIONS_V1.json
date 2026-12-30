@@ -1,0 +1,54 @@
+{
+  "source": "PIN CAKES — PRESENTACIONES PRIVADAS DE POSTRES Y GELATINAS V1",
+  "version": 1,
+  "status": "approved_private_definition",
+  "publication_authorized": false,
+  "sales_authorized": false,
+  "commercial_availability_authorized": false,
+  "prices_authorized": false,
+  "portion_notice": "Porciones estimadas; no constituyen garantía.",
+  "maximum_authorized_diameter_cm": {
+    "product-quesillo": 24,
+    "product-gelatina-mosaico": 22,
+    "product-gelatina-arcoiris": 22,
+    "product-gelatina-sencilla": 22
+  },
+  "products": {
+    "product-galletas-new-york": [
+      {"type": "units", "quantity_units": 6},
+      {"type": "units", "quantity_units": 12},
+      {"type": "units", "quantity_units": 24}
+    ],
+    "product-pasta-seca": [
+      {"type": "weight", "weight_grams": 500},
+      {"type": "weight", "weight_grams": 1000},
+      {"type": "weight", "weight_grams": 2000}
+    ],
+    "product-quesillo": [
+      {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+      {"type": "round", "diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+      {"type": "round", "diameter_cm": 20, "portions_min": 18, "portions_max": 20},
+      {"type": "round", "diameter_cm": 24, "portions_min": 25, "portions_max": 30}
+    ],
+    "product-tartaleta-de-frutas": [
+      {"type": "units", "quantity_units": 6},
+      {"type": "units", "quantity_units": 12},
+      {"type": "units", "quantity_units": 24}
+    ],
+    "product-gelatina-mosaico": [
+      {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+      {"type": "round", "diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+      {"type": "round", "diameter_cm": 20, "portions_min": 18, "portions_max": 20}
+    ],
+    "product-gelatina-arcoiris": [
+      {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+      {"type": "round", "diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+      {"type": "round", "diameter_cm": 20, "portions_min": 18, "portions_max": 20}
+    ],
+    "product-gelatina-sencilla": [
+      {"type": "round", "diameter_cm": 15, "portions_min": 10, "portions_max": 14},
+      {"type": "round", "diameter_cm": 18, "portions_min": 15, "portions_max": 18},
+      {"type": "round", "diameter_cm": 20, "portions_min": 18, "portions_max": 20}
+    ]
+  }
+}

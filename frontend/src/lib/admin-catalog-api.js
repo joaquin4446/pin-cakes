@@ -150,10 +150,13 @@ export async function getAdminDraftHierarchy({ signal } = {}) {
   try { payload = await response.json(); } catch {
     throw new AdminCatalogApiError("El servicio devolvió una respuesta no válida.", { status: response.status, kind: "invalid-payload" });
   }
+  const hasOnlyKeys = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
   const validPresentations = (item) => Array.isArray(item.presentations) && item.presentations.every((presentation) => {
-    if (!isRecord(presentation) || !Number.isInteger(presentation.portions_min) || presentation.portions_min < 1 || !Number.isInteger(presentation.portions_max) || presentation.portions_max < presentation.portions_min) return false;
-    if (presentation.type === "round") return Number.isInteger(presentation.diameter_cm) && presentation.diameter_cm > 0 && presentation.name == null;
-    if (presentation.type === "special") return typeof presentation.name === "string" && presentation.name.length > 0 && presentation.diameter_cm == null;
+    if (!isRecord(presentation)) return false;
+    if (presentation.type === "round") return hasOnlyKeys(presentation, ["type", "diameter_cm", "portions_min", "portions_max"]) && Number.isInteger(presentation.diameter_cm) && presentation.diameter_cm > 0 && Number.isInteger(presentation.portions_min) && presentation.portions_min > 0 && Number.isInteger(presentation.portions_max) && presentation.portions_max >= presentation.portions_min;
+    if (presentation.type === "special") return hasOnlyKeys(presentation, ["type", "name", "portions_min", "portions_max"]) && typeof presentation.name === "string" && presentation.name.length > 0 && Number.isInteger(presentation.portions_min) && presentation.portions_min > 0 && Number.isInteger(presentation.portions_max) && presentation.portions_max >= presentation.portions_min;
+    if (presentation.type === "units") return hasOnlyKeys(presentation, ["type", "quantity_units"]) && Number.isInteger(presentation.quantity_units) && presentation.quantity_units > 0;
+    if (presentation.type === "weight") return hasOnlyKeys(presentation, ["type", "weight_grams"]) && Number.isInteger(presentation.weight_grams) && presentation.weight_grams > 0;
     return false;
   });
   const validProducts = (items) => Array.isArray(items) && items.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.name === "string" && item.status === "draft" && typeof item.description === "string" && (item.source_id === null || typeof item.source_id === "string") && (item.editorial_description_draft === null || typeof item.editorial_description_draft === "string") && Array.isArray(item.aliases) && item.aliases.every((value) => typeof value === "string") && Array.isArray(item.option_groups) && item.option_groups.every((group) => isRecord(group) && typeof group.name === "string" && Array.isArray(group.options) && group.options.every((value) => typeof value === "string")) && validPresentations(item) && typeof item.portion_counts_are_estimates === "boolean" && (item.portion_notice === null || typeof item.portion_notice === "string") && (item.special_dimensions_status === null || item.special_dimensions_status === "pending"));
